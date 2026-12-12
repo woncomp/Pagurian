@@ -54,7 +54,7 @@ class SessionCell : ShellCell
             : CopilotStatusColors.StatusBrushFor(session, Theme.IsDark);
         bool simple = cellModel?.IsSimpleMode == true;
         Element content = simple
-            ? SimpleContent(session, highContrast)
+            ? SimpleContent(session, highContrast, statusBrush)
             : iconSize == CopilotSessionIconSize.Large
                 ? LargeContent(session, statusBrush)
                 : MediumContent(session, highContrast, statusBrush);
@@ -68,14 +68,31 @@ class SessionCell : ShellCell
             .AutomationName($"{session.Name}, {session.Status}, {session.ProjectName}");
     }
 
-    private static Element SimpleContent(CopilotSession session, bool highContrast) =>
+    private static Element SimpleContent(CopilotSession session, bool highContrast, Brush statusBrush) =>
         Grid([GridSize.Star()], [GridSize.Auto, GridSize.Auto],
-            Image(CopilotModule.ClientIconPath(session.Client))
-                .Width(SessionCellLayout.IconDip)
-                .Height(SessionCellLayout.IconDip)
-                .AccessibilityHidden()
-                .HAlign(HorizontalAlignment.Center)
-                .VAlign(VerticalAlignment.Center)
+            Grid([GridSize.Star(), GridSize.Auto, GridSize.Star()], [GridSize.Auto],
+                TextBlock("[")
+                    .ApplyStyle(SessionCellLayout.CaptionStyle)
+                    .Foreground(statusBrush)
+                    .AccessibilityHidden()
+                    .HAlign(HorizontalAlignment.Right)
+                    .VAlign(VerticalAlignment.Center)
+                    .Grid(row: 0, column: 0),
+                Image(CopilotModule.ClientIconPath(session.Client))
+                    .Width(SessionCellLayout.IconDip)
+                    .Height(SessionCellLayout.IconDip)
+                    .AccessibilityHidden()
+                    .HAlign(HorizontalAlignment.Center)
+                    .VAlign(VerticalAlignment.Center)
+                    .Grid(row: 0, column: 1),
+                TextBlock("]")
+                    .ApplyStyle(SessionCellLayout.CaptionStyle)
+                    .Foreground(statusBrush)
+                    .AccessibilityHidden()
+                    .HAlign(HorizontalAlignment.Left)
+                    .VAlign(VerticalAlignment.Center)
+                    .Grid(row: 0, column: 2))
+                .HAlign(HorizontalAlignment.Stretch)
                 .Grid(row: 0),
             TextBlock(session.ProjectName)
                 .ApplyStyle(SessionCellLayout.CaptionStyle)

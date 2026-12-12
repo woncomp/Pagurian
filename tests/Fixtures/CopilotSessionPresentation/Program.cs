@@ -661,9 +661,9 @@ sealed class Harness
             Require(Math.Abs(root.ActualWidth - metricWidth) < .5,
                 $"compact cell width ({root.ActualWidth}) does not match the Metrics cell ({metricWidth})");
             var labels = Descendants<XamlText>(root).ToArray();
-            Require(labels.Length == 1 && labels[0].Text == cell.Project,
-                "compact cell renders text other than the project name");
-            var project = labels[0];
+            Require(labels.Length == 3 && labels.Count(text => text.Text is "[" or "]") == 2,
+                "compact cell must render the project name and icon brackets");
+            var project = labels.Single(text => text.Text == cell.Project);
             Require(project.TextWrapping == TextWrapping.NoWrap &&
                     project.TextTrimming == TextTrimming.CharacterEllipsis &&
                     project.IsTextTrimmed,
@@ -671,6 +671,22 @@ sealed class Harness
             var icon = Descendants<XamlImage>(root).Single();
             var iconPoint = icon.TransformToVisual(root).TransformPoint(new Point());
             var projectPoint = project.TransformToVisual(root).TransformPoint(new Point());
+            Require(Math.Abs(iconPoint.X + icon.ActualWidth / 2 - root.ActualWidth / 2) <= .5,
+                "compact icon is not horizontally centered");
+            var left = labels.Single(text => text.Text == "[");
+            var right = labels.Single(text => text.Text == "]");
+            var leftPoint = left.TransformToVisual(root).TransformPoint(new Point());
+            var rightPoint = right.TransformToVisual(root).TransformPoint(new Point());
+            Require(leftPoint.X + left.ActualWidth <= iconPoint.X + .5 &&
+                    rightPoint.X >= iconPoint.X + icon.ActualWidth - .5 &&
+                    leftPoint.X >= -.5 && rightPoint.X + right.ActualWidth <= root.ActualWidth + .5,
+                "compact brackets do not enclose the icon within the cell");
+            var expectedColor = (Windows.UI.Color)Type("CopilotStatusColors")
+                .GetMethod("StatusColorFor")!.Invoke(null,
+                    [EnumValue("CopilotSessionStatus", cell.Status), _theme.IsDark])!;
+            Require(left.Foreground is SolidColorBrush leftBrush && leftBrush.Color == expectedColor &&
+                    right.Foreground is SolidColorBrush rightBrush && rightBrush.Color == expectedColor,
+                "compact brackets do not use the session status color");
             Require(projectPoint.Y >= iconPoint.Y + icon.ActualHeight - 1,
                 "compact project is not below the client icon");
             Require(projectPoint.Y + project.ActualHeight <= 49, "compact cell exceeds taskbar slot");
