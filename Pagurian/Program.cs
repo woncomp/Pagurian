@@ -1,4 +1,5 @@
 using Pagurian;
+using Pagurian.Sdk;
 using Microsoft.UI.Reactor;
 
 // Bridge mode: "Pagurian.exe post {shell_id} <cmd> [args...]" delivers a
@@ -10,6 +11,30 @@ if (args is ["post", .. var postArgs])
     PostBridge.Run(postArgs);
     return;
 }
+
+SingleInstanceGuard? instanceGuard;
+var guardFailed = false;
+try
+{
+    instanceGuard = SingleInstanceGuard.TryAcquire(
+        SingleInstanceGuard.InstanceName,
+        TimeSpan.FromSeconds(3));
+}
+catch (Exception ex)
+{
+    PagurianLog.HostError("single-instance guard failed; continuing startup", ex);
+    instanceGuard = null;
+    guardFailed = true;
+}
+
+if (instanceGuard is null && !guardFailed)
+{
+    PagurianLog.Host("duplicate launch; exiting");
+    MessageBoxes.Show("Pagurian is already running.", "Pagurian");
+    return;
+}
+
+using var keepInstanceGuard = instanceGuard;
 
 ReactorApp.Run(_ =>
 {

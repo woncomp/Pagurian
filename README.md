@@ -126,6 +126,10 @@ Pagurian requires these x64 components on the machine:
 - Microsoft Visual C++ Redistributable
 - Windows App Runtime 2.1.3 or a compatible newer 2.x servicing release
 
+Only one main Pagurian instance runs per Windows logon session, including
+across development and published executable paths. A duplicate launch shows a
+message and exits; `post` hook bridge invocations remain available.
+
 Pagurian does not bundle or install these prerequisites. See Microsoft's
 [deployment guide for unpackaged framework-dependent apps](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/deploy-unpackaged-apps)
 for Windows App Runtime installation options.

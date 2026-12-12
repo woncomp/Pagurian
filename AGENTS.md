@@ -109,7 +109,12 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
 
 - `Program.cs` — single entry. First statement is the **bridge-mode
   intercept**: `Pagurian.exe post {id} <cmd> [args...]` runs `PostBridge.Run`
-  and returns before touching WinUI. Otherwise `ReactorApp.Run(startup)`:
+  and returns before touching WinUI or the instance guard. Otherwise the host
+  acquires `Local\Pagurian.Instance` (one instance per logon session, shared
+  across executable paths), waiting up to 3 seconds. A duplicate logs and
+  shows a "Pagurian is already running." message box, then exits before
+  initializing WinUI/modules/trays. Unexpected guard errors are logged and
+  allow startup to continue. `ReactorApp.Run(startup)`:
   `ShutdownPolicy.Explicit`, `PagurianLog.Initialize()`, `ModuleLoader
   .LoadAll()`, `TrayManager.LoadFromConfig(TrayConfig.Load())`,
   `ShellMessageServer.Start()`, then tray icon + tray surfaces + controller.
@@ -122,6 +127,10 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
   `TrayManager.ShutdownAll()` →
   `ModuleLoader.ShutdownAll()` → `tray.Close()` → `ReactorApp.Exit(0)` →
   `Environment.Exit(0)` (the last call is required).
+- `SingleInstanceGuard.cs` — owns the process-wide named mutex; abandoned
+  ownership means the prior process exited and is acquired by the next launch.
+  `tests\Verify-SingleInstance.ps1 -Platform x64` covers contention, release,
+  abandoned ownership and reacquisition.
 - `ModuleLoader.cs` / `ModuleLoadContext.cs` — folders-only bundle discovery,
   exact SDK/Reactor compatibility metadata validation, private managed/native
   dependency resolution, and strict reflection validation: exactly one
