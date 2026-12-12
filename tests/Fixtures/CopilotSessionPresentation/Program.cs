@@ -681,6 +681,9 @@ sealed class Harness
                     rightPoint.X >= iconPoint.X + icon.ActualWidth - .5 &&
                     leftPoint.X >= -.5 && rightPoint.X + right.ActualWidth <= root.ActualWidth + .5,
                 "compact brackets do not enclose the icon within the cell");
+            Require(Math.Abs(leftPoint.X) <= .5 &&
+                    Math.Abs(rightPoint.X + right.ActualWidth - root.ActualWidth) <= .5,
+                "compact brackets are not at the shell cell edges");
             var expectedColor = (Windows.UI.Color)Type("CopilotStatusColors")
                 .GetMethod("StatusColorFor")!.Invoke(null,
                     [EnumValue("CopilotSessionStatus", cell.Status), _theme.IsDark])!;

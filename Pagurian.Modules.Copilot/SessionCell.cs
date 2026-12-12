@@ -61,7 +61,7 @@ class SessionCell : ShellCell
 
         return Border(content)
             .Width(simple ? SessionCellLayout.SimpleWidth : SessionCellLayout.MeasureWidth(iconSize))
-            .Padding(simple ? SessionCellLayout.SimplePaddingDip
+            .Padding(simple ? 0
                 : iconSize == CopilotSessionIconSize.Large ? 0 : SessionCellLayout.PaddingDip, 0)
             .RequestedTheme(highContrast ? ElementTheme.Default
                 : Theme.IsDark ? ElementTheme.Dark : ElementTheme.Light)
@@ -75,7 +75,7 @@ class SessionCell : ShellCell
                     .ApplyStyle(SessionCellLayout.CaptionStyle)
                     .Foreground(statusBrush)
                     .AccessibilityHidden()
-                    .HAlign(HorizontalAlignment.Right)
+                    .HAlign(HorizontalAlignment.Left)
                     .VAlign(VerticalAlignment.Center)
                     .Grid(row: 0, column: 0),
                 Image(CopilotModule.ClientIconPath(session.Client))
@@ -89,13 +89,15 @@ class SessionCell : ShellCell
                     .ApplyStyle(SessionCellLayout.CaptionStyle)
                     .Foreground(statusBrush)
                     .AccessibilityHidden()
-                    .HAlign(HorizontalAlignment.Left)
+                    .HAlign(HorizontalAlignment.Right)
                     .VAlign(VerticalAlignment.Center)
                     .Grid(row: 0, column: 2))
                 .HAlign(HorizontalAlignment.Stretch)
                 .Grid(row: 0),
             TextBlock(session.ProjectName)
                 .ApplyStyle(SessionCellLayout.CaptionStyle)
+                .Margin(left: SessionCellLayout.SimplePaddingDip, top: 0,
+                    right: SessionCellLayout.SimplePaddingDip, bottom: 0)
                 .MaxLines(1)
                 .TextWrapping(TextWrapping.NoWrap)
                 .TextTrimming(TextTrimming.CharacterEllipsis)
