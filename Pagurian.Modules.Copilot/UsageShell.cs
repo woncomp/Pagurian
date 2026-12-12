@@ -8,7 +8,7 @@ namespace Pagurian.Modules.Copilot;
     ConfigurationView = typeof(UsageConfiguration))]
 public sealed class UsageShell : Shell
 {
-    private ShellCellHandle? _cell;
+    private UsageCell? _cell;
     private CopilotUsageModel? _model;
 
     public override void Startup()
@@ -16,10 +16,7 @@ public sealed class UsageShell : Shell
         var usage = CopilotModule.Instance.Usage;
         var model = _model = new CopilotUsageModel(usage, Settings, Log.Warn,
             callback => Microsoft.UI.Reactor.ReactorApp.UIDispatcher?.TryEnqueue(() => callback()));
-        _cell = AddCell<UsageCell>(
-            model: model,
-            tooltip: () => "GitHub Copilot Usage",
-            billboard: () => new UsageBillboard(model));
+        _cell = AddCell(new UsageCell(model));
         usage.Refresh();
     }
 

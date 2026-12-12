@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <PagurianSdkPackageVersion>0.1.0-preview.1</PagurianSdkPackageVersion>
+    <PagurianSdkPackageVersion>0.1.0-preview.2</PagurianSdkPackageVersion>
     <PagurianReactorPackageVersion>0.1.0-preview.12</PagurianReactorPackageVersion>
   </PropertyGroup>
 

@@ -13,15 +13,13 @@ namespace Pagurian.Modules.Hello;
 // clock used to show survives in the hover tooltip and the billboard. The time
 // line carries the measured worst-case width (anti-jitter, metrics-style) and
 // the label line is capped so long labels can't grow the cell.
-class WorldClockCell : ShellCell
+sealed class WorldClockCell : ShellCell
 {
-    private const double FontSizeDip = 12;
-    private const double PaddingXDip = 10;
-    private const double MinLabelWidthDip = 64;
+    public override Element CreateComponent() => View<WorldClockCellView>();
 
-    internal static string Tooltip(Shell shell)
+    public override string? GetTooltip()
     {
-        var settings = shell.Settings;
+        var settings = Owner.Settings;
         var zone = WorldClockCities.Resolve(WorldClockSettings.TimeZoneId(settings));
         var there = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
         var label = WorldClockSettings.DisplayLabel(settings);
@@ -29,9 +27,18 @@ class WorldClockCell : ShellCell
                $" · {WorldClockCities.OffsetText(there.Offset)}";
     }
 
+    protected override Billboard? CreateBillboard() => new WorldClockBillboard();
+}
+
+class WorldClockCellView : ShellCellView<WorldClockCell>
+{
+    private const double FontSizeDip = 12;
+    private const double PaddingXDip = 10;
+    private const double MinLabelWidthDip = 64;
+
     public override Element Render()
     {
-        var shell = (WorldClockShell)Owner;
+        var shell = (WorldClockShell)UseCell().Owner;
         var settings = shell.Settings;
         var zone = WorldClockCities.Resolve(WorldClockSettings.TimeZoneId(settings));
         var format = WorldClockSettings.Format(settings);
@@ -71,11 +78,9 @@ class WorldClockCell : ShellCell
         {
             void OnChanged() => setVersion(++tick.Current);
             shell.Changed += OnChanged;
-            Theme.Changed += OnChanged;
             return () =>
             {
                 shell.Changed -= OnChanged;
-                Theme.Changed -= OnChanged;
             };
         }, Array.Empty<object>());
 

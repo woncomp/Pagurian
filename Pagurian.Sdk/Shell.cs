@@ -9,7 +9,7 @@ namespace Pagurian.Sdk;
 // (e.g. Copilot) stay empty until events arrive and then AddCell/RemoveCell.
 public abstract class Shell
 {
-    private readonly List<ShellCellHandle> _cells = new();
+    private readonly List<ShellCell> _cells = new();
 
     // Persistent 4-digit id from config.json, injected by the host before
     // Startup. This is the id `post` addresses.
@@ -25,7 +25,7 @@ public abstract class Shell
 
     internal IShellHostChannel? Channel { get; set; }
 
-    internal IReadOnlyList<ShellCellHandle> Cells => _cells;
+    internal IReadOnlyList<ShellCell> Cells => _cells;
 
     // Called after the host has injected InstanceId/Settings/Theme/Log.
     // Bring heavy resources online here (samplers, hook files, listeners).
@@ -44,39 +44,21 @@ public abstract class Shell
     // Startup and do not trigger this callback.
     public virtual void OnSettingsChanged() { }
 
-    // Attaches a cell to this shell. TCell is the Reactor component rendering
-    // the cell's content (Reactor creates and pools component instances by
-    // type, so per-cell state must live in `model`, not in TCell fields).
-    // The delegates capture the model and stay live:
-    //  - tooltip: hover-dwell tooltip text (null/empty = no tooltip);
-    //  - billboard: factory for the cell's billboard (null = click does
-    //    nothing unless onClicked is set);
-    //  - onClicked: full custom click behavior; when set it replaces the
-    //    default "toggle billboard" behavior entirely.
-    protected ShellCellHandle AddCell<TCell>(
-        object? model = null,
-        Func<string?>? tooltip = null,
-        Func<Billboard?>? billboard = null,
-        Action? onClicked = null)
-        where TCell : ShellCell
+    protected TCell AddCell<TCell>(TCell cell) where TCell : ShellCell
     {
-        var handle = new ShellCellHandle(
-            Guid.NewGuid().ToString("N"),
-            typeof(TCell),
-            new ShellCellProps(this, model, tooltip, billboard, onClicked));
-        _cells.Add(handle);
+        ArgumentNullException.ThrowIfNull(cell);
+        cell.Bind(this);
+        _cells.Add(cell);
         Channel?.NotifyCellsChanged();
-        return handle;
+        return cell;
     }
 
-    protected void RemoveCell(ShellCellHandle cell)
+    protected void RemoveCell(ShellCell cell)
     {
         if (_cells.Remove(cell))
+        {
+            Channel?.HideBillboard(cell);
             Channel?.NotifyCellsChanged();
+        }
     }
 }
-
-// Opaque per-cell registration the tray renders and hit-tests. The Key is a
-// host-internal identity (reconciliation key, hover brush cache, billboard
-// ownership); it is intentionally NOT addressable via `post`.
-public sealed record ShellCellHandle(string Key, Type ViewType, ShellCellProps Props);

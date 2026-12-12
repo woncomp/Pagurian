@@ -375,7 +375,7 @@ The reducer records when each aggregate entered Done/Idle (`InactiveSince`);
 Done and Idle are both inactive, so acknowledging Done does not reset the time,
 while resumed Work or a committed Block clears it until the next inactive
 transition. Each Shell instance keeps its own Simple flag on
-`CopilotSessionCellModel`, and the host planner compacts the oldest inactive
+`CopilotSessionCell`, and the host planner compacts the oldest inactive
 cells first within that Shell. A compact cell is fixed to the same measured
 content width as the Metrics CPU/MEM cells (the `100%` caption width plus 12
 DIP horizontal padding), renders only the 16-DIP client icon above the cwd

@@ -32,7 +32,7 @@ External modules target the same runtime and Reactor version as the host:
 </PropertyGroup>
 
 <ItemGroup>
-  <PackageReference Include="Pagurian.Sdk" Version="[0.1.0-preview.1]">
+  <PackageReference Include="Pagurian.Sdk" Version="[0.1.0-preview.2]">
     <ExcludeAssets>runtime</ExcludeAssets>
   </PackageReference>
   <PackageReference Include="Microsoft.UI.Reactor" Version="0.1.0-preview.12">
@@ -59,20 +59,38 @@ Run `tests\Verify-ModuleIsolation.ps1` to build two fixture modules carrying
 different versions of the same private assembly and verify that both versions
 operate in one Pagurian process.
 
+## Cell instances and views
+
+`Shell.AddCell(new MyCell(...))` registers a persistent `ShellCell`, binding its
+`Owner` once. Override `CreateComponent()` to return a fresh Reactor element,
+usually `View<MyCellView>()`, with a `ShellCellView<MyCell>` view. The host may
+render several views of the same cell at once; keep per-cell state on the
+logical cell rather than component fields.
+
+Cell behavior is overridable: `GetTooltip()`, `CreateBillboard()` and
+`OnClicked()` (defaults to `ToggleBillboard()`). Protected Show/Hide/Toggle
+billboard helpers use host placement, including clicks inside overflow.
+Use `protected override` for `CreateBillboard()` in an external assembly.
+`Billboard.OwnerCell.Owner` navigates back to the Shell.
+
+Call `NotifyChanged()` on the UI thread for cell-state updates. Views call
+`UseCell()` in `Render()` to subscribe to cell and theme changes; domain-model
+subscriptions still use `UseEffect`. SDK preview.2 removes the former
+`ShellCellProps`, `ShellCellHandle` and delegate-based `AddCell` API. Rebuild
+preview.1 modules against the new contract before loading them in a preview.2 host.
+
 ## Optional cell simple mode
 
 To support Pagurian's capacity-aware tray, implement
-`Pagurian.Sdk.IShellCellSimpleMode` on the model object passed to `AddCell`.
+`Pagurian.Sdk.IShellCellSimpleMode` on the `ShellCell` instance passed to `AddCell`.
 Simple mode is a module-owned, narrower presentation of the same cell. Keep
-the mode in model state, make `SetSimpleMode(bool)` idempotent, and raise the
-model's existing change notification when it changes. Do not implement it on
-the `ShellCell` component: Reactor creates and pools component instances, and
-the host must be able to query and request the mode without owning them.
-Cells whose model does not implement the interface remain Normal and can still
+the mode in cell state, make `SetSimpleMode(bool)` idempotent, and call
+`NotifyChanged()` when it changes. Do not implement it on the Reactor view.
+Cells without the interface remain Normal and can still
 participate in the host's overflow tray.
 
-Models that can be Simple only in some states, or that want eligible cells
-compacted in a model-defined order, may additionally implement
+Cells that can be Simple only in some states, or that want eligible cells
+compacted in a cell-defined order, may additionally implement
 `Pagurian.Sdk.IShellCellSimpleModePolicy`. `CanUseSimpleMode = false` keeps a
 cell Normal (including in overflow planning), and `SimpleModePriority` orders
 eligible cells inside their owning Shell — smaller values first, ties keep tray

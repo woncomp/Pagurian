@@ -11,9 +11,7 @@ public sealed class CpuShell : Shell
     public override void Startup()
     {
         MetricsModule.Instance.ShellStarted();
-        AddCell<MetricsCell>(
-            model: SystemMetricKind.Cpu,
-            billboard: () => new CpuBillboard());
+        AddCell(new CpuMetricsCell());
     }
 
     public override void OnSettingsChanged() => SystemMetricsTracker.NotifyChanged();

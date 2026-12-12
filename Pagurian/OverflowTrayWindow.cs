@@ -12,12 +12,12 @@ namespace Pagurian;
 class OverflowTrayWindow : Component
 {
     private readonly SurfaceKey _surface;
-    private readonly Func<IReadOnlyList<Pagurian.Sdk.ShellCellHandle>> _getCells;
+    private readonly Func<IReadOnlyList<Pagurian.Sdk.ShellCell>> _getCells;
     private readonly OverflowTrayLayout _layout;
     private readonly ElementRef _scroll = new();
 
     internal OverflowTrayWindow(OverflowTrayLayout layout, SurfaceKey surface,
-        Func<IReadOnlyList<Pagurian.Sdk.ShellCellHandle>> getCells)
+        Func<IReadOnlyList<Pagurian.Sdk.ShellCell>> getCells)
     {
         _layout = layout;
         _surface = surface;
@@ -50,7 +50,7 @@ class OverflowTrayWindow : Component
             Array.Reverse(cells);
         _layout.SetCells(cells);
         var strip = HStack(0, cells.Select(cell =>
-            (Element)(Border(new ComponentElement(cell.ViewType, cell.Props))
+            (Element)(Border(cell.CreateComponent())
                 with { CornerRadius = TaskbarTrayWindow.HoverCornerRadiusDip })
                 .Background(TaskbarTrayWindow.HoverBrushFor(cell.Key))
                 .Margin(TaskbarTrayWindow.HoverMarginXDip, TaskbarTrayWindow.HoverMarginYDip,

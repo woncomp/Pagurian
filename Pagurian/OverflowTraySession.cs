@@ -24,7 +24,7 @@ internal enum OverflowTrayState { Preparing, Visible, Closing, Closed }
 internal sealed class OverflowTraySession
 {
     private readonly Func<OverflowAnchor?> _getAnchor;
-    private readonly Func<IReadOnlyList<ShellCellHandle>> _getCells;
+    private readonly Func<IReadOnlyList<ShellCell>> _getCells;
     private readonly IThemeService _theme;
     private readonly Action<string> _log;
     private readonly Border _root = new();
@@ -45,7 +45,7 @@ internal sealed class OverflowTraySession
     internal OverflowTrayLayout Layout => _layout;
 
     internal OverflowTraySession(Func<OverflowAnchor?> getAnchor,
-        Func<IReadOnlyList<ShellCellHandle>> getCells, IThemeService theme,
+        Func<IReadOnlyList<ShellCell>> getCells, IThemeService theme,
         SurfaceKey surface, Action<string> log)
     {
         _getAnchor = getAnchor;

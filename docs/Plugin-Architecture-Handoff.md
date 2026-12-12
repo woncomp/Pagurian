@@ -114,24 +114,36 @@ public abstract class Shell
     public virtual void OnMessage(ShellMessage message) { }
 }
 
-public abstract class ShellCell : Component
+public abstract class ShellCell
 {
-    public Shell Owner { get; internal set; }
+    public Shell Owner { get; }                             // bound once by AddCell
     protected IThemeService Theme => Owner.Theme;
-    protected new Logger Log => Owner.Log;
+    protected Logger Log => Owner.Log;
 
-    public virtual string? TooltipText => null;              // read at hover-dwell time; may be dynamic
+    public event Action? Changed;
+    protected void NotifyChanged();                         // UI thread; updates every mounted view
+    public abstract Element CreateComponent();              // fresh element each call
+    protected Element View<TView>() where TView : Component;
+    public virtual string? GetTooltip() => null;             // read at hover-dwell time; may be dynamic
     public virtual void OnClicked() => ToggleBillboard();    // default: toggle own billboard
-    protected virtual Billboard? CreateBillboard() => null;  // the per-cell factory; null = no billboard
+    protected internal virtual Billboard? CreateBillboard() => null;
     protected void ShowBillboard();
     protected void HideBillboard();
     protected void ToggleBillboard();
 }
 
+public abstract class ShellCellView<TCell> : Component<TCell> where TCell : ShellCell
+{
+    protected TCell Cell => Props;
+    protected TCell UseCell();                               // cell/theme subscription with teardown
+    protected IThemeService Theme => Cell.Owner.Theme;
+    protected Logger Log => Cell.Owner.Log;
+}
+
 public abstract class Billboard : Component
 {
-    public ShellCell Owner { get; internal set; }        // bound by host when shown
-    public Shell Shell => Owner.Owner;
+    public ShellCell OwnerCell { get; internal set; }    // bound by host when shown
+    public Shell Shell => OwnerCell.Owner;
     protected new Logger Log => Shell.Log;
 
     public abstract double WidthDip { get; }
@@ -160,11 +172,16 @@ public sealed record ShellMessage(
 
 Notes:
 
+- SDK preview.2 restores virtual cell behavior by splitting the persistent
+  logical cell from Reactor-owned views. The host retains the instance passed
+  to `AddCell` and calls `CreateComponent()`; several views can coexist.
+  This replaces preview.1's delegate/props/handle registration. Rebuild external
+  modules against preview.2; the loader requires an exact SDK version match.
 - `ShellContext`, `IModuleHost`, `IBillboardService`, and `VisibilityChanged`
   from earlier drafts are all GONE from the module-facing surface. Their
   functionality is inlined into the object graph (Owner chains, member
   functions) or into internal host channels.
-- Ownership chain is fully navigable: Billboard -> Owner (ShellCell) ->
+- Ownership chain is fully navigable: Billboard -> OwnerCell (ShellCell) ->
   Owner (Shell). A metrics billboard's `OnOpened` can call
   `((CpuShell)Shell).Tracker.SetPopupVisible(...)`, or the billboard simply
   captures the tracker from the cell in `CreateBillboard()`.

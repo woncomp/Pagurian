@@ -10,16 +10,16 @@ using ReactorTheme = Microsoft.UI.Reactor.Core.Theme;
 namespace Pagurian.Modules.Copilot;
 
 // A shared status-sized width, never a current-status- or project-sized width.
-class SessionCell : ShellCell
+class SessionCellView : ShellCellView<SessionCell>
 {
     public override Element Render()
     {
         var (_, setVersion) = UseState(0);
         var tick = UseRef(0);
         var colorScheme = UseColorScheme();
-        var cellModel = Model as CopilotSessionCellModel;
-        var session = cellModel?.Session ?? ModelAs<CopilotSession>();
-        var iconSize = cellModel?.IconSize ?? CopilotSessionIconSize.Medium;
+        var cell = UseCell();
+        var session = cell.Session;
+        var iconSize = cell.IconSize;
 
         UseEffect(() =>
         {
@@ -31,9 +31,6 @@ class SessionCell : ShellCell
             if (session.IsSdk)
                 CopilotModule.Instance.SdkSessions.UiChanged += OnChanged;
             session.Changed += OnChanged;
-            if (cellModel is not null)
-                cellModel.Changed += OnChanged;
-            Theme.Changed += OnChanged;
             settings.TextScaleFactorChanged += OnTextScaleChanged;
             return () =>
             {
@@ -41,9 +38,6 @@ class SessionCell : ShellCell
                 if (session.IsSdk)
                     CopilotModule.Instance.SdkSessions.UiChanged -= OnChanged;
                 session.Changed -= OnChanged;
-                if (cellModel is not null)
-                    cellModel.Changed -= OnChanged;
-                Theme.Changed -= OnChanged;
                 settings.TextScaleFactorChanged -= OnTextScaleChanged;
             };
         }, Array.Empty<object>());
@@ -52,7 +46,7 @@ class SessionCell : ShellCell
         Brush statusBrush = highContrast
             ? (Brush)Application.Current.Resources["SystemColorWindowTextColorBrush"]
             : CopilotStatusColors.StatusBrushFor(session, Theme.IsDark);
-        bool simple = cellModel?.IsSimpleMode == true;
+        bool simple = cell is IShellCellSimpleMode { IsSimpleMode: true };
         Element content = simple
             ? SimpleContent(session, highContrast, statusBrush)
             : iconSize == CopilotSessionIconSize.Large

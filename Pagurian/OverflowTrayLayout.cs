@@ -13,7 +13,7 @@ internal sealed record OverflowLayoutSnapshot(long Version, ImmutableArray<Overf
 internal sealed class OverflowTrayLayout
 {
     private readonly Dictionary<string, ElementRef> _refs = new();
-    private ShellCellHandle[] _cells = [];
+    private ShellCell[] _cells = [];
     internal int MountCount { get; private set; }
     internal int UnmountCount { get; private set; }
     internal event Action<string>? Diagnostic;
@@ -30,7 +30,7 @@ internal sealed class OverflowTrayLayout
         TaskbarTrayWindow.BrushUnmounted(key);
         Diagnostic?.Invoke($"overflow-unmount key={key}");
     }
-    internal void SetCells(ShellCellHandle[] cells)
+    internal void SetCells(ShellCell[] cells)
     {
         _cells = cells;
         var keys = cells.Select(c => c.Key).ToHashSet();
@@ -47,7 +47,7 @@ internal sealed class OverflowTrayLayout
     {
         if (viewportWidthDip <= 0 || windowScale <= 0) return null;
         double contentWidth = 0;
-        var widths = new List<(ShellCellHandle Cell, double Width, double Left)>();
+        var widths = new List<(ShellCell Cell, double Width, double Left)>();
         foreach (var cell in _cells)
         {
             if (!_refs.TryGetValue(cell.Key, out var reference) || reference.Current is not { } control)

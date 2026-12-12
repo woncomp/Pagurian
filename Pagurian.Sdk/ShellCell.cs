@@ -2,35 +2,73 @@ using Microsoft.UI.Reactor.Core;
 
 namespace Pagurian.Sdk;
 
-// The display/interaction unit of the tray: a Reactor component rendering one
-// cell's content. Modules subclass this and override Render as usual (hooks
-// are fine there). Cells have no id and receive no messages; the owning shell
-// is reachable through Props.
-//
-// NOTE on the mechanics: Reactor embeds child components by TYPE and creates
-// the instances itself, so the tray renders a cell as
-// ComponentElement(ViewType, Props). Per-cell mutable state must live in the
-// model object passed to Shell.AddCell (Props.Model), never in instance
-// fields of the cell class.
-public abstract class ShellCell : Component<ShellCellProps>
+// Persistent identity and behavior, independent of Reactor-owned view instances.
+public abstract class ShellCell
 {
-    protected Shell Owner => Props.Owner;
+    private Shell? _owner;
 
-    protected object? Model => Props.Model;
+    public Shell Owner => _owner ?? throw new InvalidOperationException("The cell has not been added to a shell.");
 
-    protected T ModelAs<T>() where T : notnull => (T)Props.Model!;
+    internal string Key { get; } = Guid.NewGuid().ToString("N");
 
-    protected IThemeService Theme => Props.Owner.Theme;
+    protected IThemeService Theme => Owner.Theme;
 
-    protected Logger Log => Props.Owner.Log;
+    protected Logger Log => Owner.Log;
+
+    public event Action? Changed;
+
+    protected void NotifyChanged() => Changed?.Invoke();
+
+    internal void Bind(Shell owner)
+    {
+        if (_owner != null)
+            throw new InvalidOperationException("A cell can only be added once.");
+        _owner = owner;
+    }
+
+    public abstract Element CreateComponent();
+
+    protected Element View<TView>() where TView : Component =>
+        new ComponentElement(typeof(TView), this);
+
+    public virtual string? GetTooltip() => null;
+
+    protected internal virtual Billboard? CreateBillboard() => null;
+
+    public virtual void OnClicked() => ToggleBillboard();
+
+    protected void ShowBillboard() => Owner.Channel?.ShowBillboard(this);
+
+    protected void HideBillboard() => Owner.Channel?.HideBillboard(this);
+
+    protected void ToggleBillboard() => Owner.Channel?.ToggleBillboard(this);
 }
 
-// Everything the host needs to manage a cell without owning its instance:
-// the owning shell, the module's model, and the behavior delegates captured
-// at AddCell time (they read live state, so they stay current).
-public sealed record ShellCellProps(
-    Shell Owner,
-    object? Model,
-    Func<string?>? GetTooltip,
-    Func<Billboard?>? CreateBillboard,
-    Action? OnClicked);
+public abstract class ShellCellView<TCell> : Component<TCell> where TCell : ShellCell
+{
+    protected TCell Cell => Props;
+
+    protected IThemeService Theme => Cell.Owner.Theme;
+
+    protected Logger Log => Cell.Owner.Log;
+
+    protected TCell UseCell()
+    {
+        var cell = Cell;
+        var theme = Theme;
+        var (_, setVersion) = UseState(0);
+        var version = UseRef(0);
+        UseEffect(() =>
+        {
+            void OnChanged() => setVersion(++version.Current);
+            cell.Changed += OnChanged;
+            theme.Changed += OnChanged;
+            return () =>
+            {
+                cell.Changed -= OnChanged;
+                theme.Changed -= OnChanged;
+            };
+        }, cell, theme);
+        return cell;
+    }
+}

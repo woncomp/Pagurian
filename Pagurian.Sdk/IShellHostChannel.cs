@@ -6,4 +6,7 @@ namespace Pagurian.Sdk;
 internal interface IShellHostChannel
 {
     void NotifyCellsChanged();
+    void ShowBillboard(ShellCell cell);
+    void HideBillboard(ShellCell cell);
+    void ToggleBillboard(ShellCell cell);
 }

@@ -12,14 +12,14 @@ namespace Pagurian.Sdk;
 // billboard when its owner cell is removed.
 //
 // A fresh billboard instance is created on every show via the cell's
-// CreateBillboard delegate, so per-open subscriptions can simply follow the
+// CreateBillboard method, so per-open subscriptions can simply follow the
 // instance lifetime.
 public abstract class Billboard : Component
 {
     // The cell this billboard belongs to, bound by the host when shown.
-    internal ShellCellHandle OwnerCell { get; set; } = null!;
+    public ShellCell OwnerCell { get; internal set; } = null!;
 
-    public Shell Shell => OwnerCell.Props.Owner;
+    public Shell Shell => OwnerCell.Owner;
 
     protected IThemeService Theme => Shell.Theme;
 

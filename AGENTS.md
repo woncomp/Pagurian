@@ -65,9 +65,10 @@ Concepts:
 - **Shell** — a configured module feature instance (plain object, not a
   component) with a persistent 4-digit id; the `post` target; a container of
   cells. A shell with zero cells occupies no tray space.
-- **ShellCell** — a Reactor `Component` subclass rendering one cell's
-  content; hover/click/tooltip/billboard are per-cell. Cells have no id and
-  receive no messages.
+- **ShellCell** — a persistent logical instance owning per-cell state and
+  overridable hover/click/tooltip/billboard behavior. `CreateComponent()`
+  returns a fresh Reactor element; `ShellCellView<TCell>` renders it. Cells
+  receive no `post` messages.
 - **Billboard** — a Reactor `Component` subclass popped up above the owner
   cell on click; content/size/lifecycle by the module, chrome/placement/
   dismissal by the host. One at a time.
@@ -86,7 +87,7 @@ installer + per-session dynamic cells).
 - `Pagurian` — the host (WinExe). See "Host architecture" below.
 - `Pagurian.Sdk` — the module contract assembly. Everything a module author
   references: `PagurianModule` + `[PagurianModule]`, `Shell` + `[Shell]`,
-  `ShellCell` (+ `ShellCellProps`/`ShellCellHandle`), `Billboard`,
+  `ShellCell`, `ShellCellView<TCell>`, `Billboard`,
   `IThemeService`, `ShellMessage`, `Logger`, `TextMeasurement`,
   `ModuleAssets`, `MessageBoxes`. `[InternalsVisibleTo("Pagurian")]` hides
   the host infrastructure members from modules.
@@ -272,7 +273,7 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
 - `TaskbarTrayLayout.cs`: per-window cell refs and immutable measured
   snapshots shared by native positioning, hit-testing and billboard anchors.
   `TrayPresentationPlanner` uses observed taskbar content/system-area bounds,
-  optional `IShellCellSimpleMode` models, optional `IShellCellSimpleModePolicy`
+  optional `IShellCellSimpleMode` cells, optional `IShellCellSimpleModePolicy`
   eligibility/priority (in-Shell only; ineligible cells always stay Normal, and
   stale Simple requests are dropped rather than marked stuck) and per-surface
   anchor order to choose Normal/Simple/main/overflow sets;
@@ -331,7 +332,7 @@ public sealed class MyModule : PagurianModule { public override void Startup()/S
 public sealed class MyShell : Shell
 {
     public override void Startup() =>
-        AddCell<MyCell>(model: ..., tooltip: () => ..., billboard: () => new MyBillboard(...));
+        AddCell(new MyCell(...));
     public override void OnMessage(ShellMessage m) ...   // "post {id} <cmd> args" arrives here
 }
 ```
@@ -339,17 +340,18 @@ public sealed class MyShell : Shell
 - `Shell` lifecycle: `Startup()` (heavy resources online — samplers, hook
   files), `Shutdown()`, `OnMessage(ShellMessage)` (UI thread). Context is
   injected before Startup: `InstanceId`, `Settings`, `Theme`, `Log`.
-- `AddCell<TCell>(model, tooltip, billboard, onClicked)`: `TCell` is the
-  Reactor view component; behavior comes as delegates capturing the model
-  (they read live state). `onClicked` set → replaces the default
-  toggle-billboard behavior entirely.
-- **Reactor mechanics constraint**: Reactor embeds child components by TYPE
-  and creates the instances itself (`ComponentElement(Type, props)`), so a
-  cell's mutable per-cell state must live in the `model` object
-  (`Props.Model`), never in cell instance fields. Cells subclass
-  `ShellCell : Component<ShellCellProps>` and override `Render()` as usual
-  (hooks allowed there); conveniences: `Owner`, `ModelAs<T>()`, `Theme`,
-  `Log`.
+- `AddCell<TCell>(TCell cell)`: binds a persistent cell's `Owner` once and
+  rejects double-add, including after removal. Override `GetTooltip()`,
+  `CreateBillboard()` and `OnClicked()`; the default click toggles its
+  billboard. Protected Show/Hide/Toggle helpers use the internal host channel.
+- **Reactor mechanics constraint**: Reactor creates components by TYPE, while
+  the host retains logical cells. `ShellCell.CreateComponent()` returns a fresh
+  element, usually `View<MyCellView>()`; `ShellCellView<TCell>` receives the
+  persistent cell as props. Multiple views may exist simultaneously, so
+  per-cell state belongs on the logical cell, not the view instance.
+  Views call `UseCell()` in `Render()` for cell/theme subscriptions. Cells
+  call `NotifyChanged()` on the UI thread; shared domain-model subscriptions
+  remain view-owned `UseEffect` hooks. Simple-mode interfaces belong on cells.
 - `Billboard : Component`: `WidthDip`/`HeightDip`/`Title`, `OnOpened()`/
   `OnClosed()` (self-report hooks — the metrics billboards switch sampler
   cadence here), `Shell`/`Theme`/`Log` accessors. A fresh instance is created
@@ -509,8 +511,9 @@ public sealed class MyShell : Shell
   capacity pressure, Copilot Sessions is the first Simple-mode shell: only
   Done/Idle cells compact (oldest `InactiveSince` first, Done↔Idle does not
   reset it; Working/Blocked/Unknown never compact), each Shell owns its
-  per-model Simple flag, and compact cells use the Metrics `100%`-caption width
-  with only a client icon over the cwd basename. The separate Copilot SDK shell
+  per-cell Simple flag, and compact cells use the Metrics `100%`-caption width
+  with a centered client icon between status-tinted edge brackets over the cwd
+  basename. The separate Copilot SDK shell
   does not compact. The billboard
   header aggregates, its session tree is a selectable single-line list (the
   shared tray-cell status-icon vocabulary — spinning ring for Working, ring +
@@ -549,9 +552,7 @@ public sealed class MyShell : Shell
 
 ## Docs
 
-- `docs/Plugin-Architecture-Handoff.md` — the approved architecture plan this
-  code implements. One deliberate implementation deviation: the plan sketched
-  cell behavior as virtual members on `ShellCell`; because Reactor owns
-  component instances, behavior is instead passed as delegates on
-  `ShellCellProps` at `AddCell` time (concepts unchanged).
+- `docs/Plugin-Architecture-Handoff.md` — the architecture handoff, updated for
+  SDK preview.2's persistent cell/view split. Cell behavior is now virtual;
+  Reactor still owns view component instances.
 - `docs/roadmap/System-Metrics-Widgets-Design.md` — metrics cadence rules.

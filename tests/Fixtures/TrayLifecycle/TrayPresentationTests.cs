@@ -3,14 +3,21 @@ using Pagurian.Sdk;
 
 static class TrayPresentationTests
 {
-    sealed class SimpleModel : IShellCellSimpleMode
+    class PlannerCell : ShellCell
+    {
+        internal bool Bound;
+        public override Microsoft.UI.Reactor.Core.Element CreateComponent() =>
+            Microsoft.UI.Reactor.Factories.Border(null);
+    }
+
+    sealed class SimpleModel : PlannerCell, IShellCellSimpleMode
     {
         internal bool Simple;
         public bool IsSimpleMode => Simple;
         public void SetSimpleMode(bool simple) => Simple = simple;
     }
 
-    sealed class PolicyModel : IShellCellSimpleMode, IShellCellSimpleModePolicy
+    sealed class PolicyModel : PlannerCell, IShellCellSimpleMode, IShellCellSimpleModePolicy
     {
         internal bool Simple;
         internal bool Allowed = true;
@@ -27,11 +34,22 @@ static class TrayPresentationTests
         {
             if (!condition) throw new InvalidOperationException(message);
         }
-        static ShellCellHandle Cell(string key, object? model = null, Shell? owner = null) =>
-            new(key, typeof(object), new(owner ?? new PlannerShell(), model, null, null, null));
-        static (ShellCellHandle Cell, double Width)[] Cells(params (string Key, double Width, object? Model)[] cells) =>
+        static ShellCell Cell(string key, object? model = null, Shell? owner = null)
+        {
+            var cell = (PlannerCell?)model ?? new PlannerCell();
+            typeof(ShellCell).GetField("<Key>k__BackingField",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(cell, key);
+            if (!cell.Bound)
+            {
+                cell.Bind(owner ?? new PlannerShell());
+                cell.Bound = true;
+            }
+            return cell;
+        }
+        static (ShellCell Cell, double Width)[] Cells(params (string Key, double Width, object? Model)[] cells) =>
             [.. cells.Select(cell => (Cell(cell.Key, cell.Model), cell.Width))];
-        static (ShellCellHandle Cell, double Width)[] GroupedCells(
+        static (ShellCell Cell, double Width)[] GroupedCells(
             params (string Key, double Width, object? Model, Shell? Owner)[] cells) =>
             [.. cells.Select(cell => (Cell(cell.Key, cell.Model, cell.Owner), cell.Width))];
         static bool Supports(TrayModeRequest[] requests, string key, bool simple) =>

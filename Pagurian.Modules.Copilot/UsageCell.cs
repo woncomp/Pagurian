@@ -11,11 +11,22 @@ using static Microsoft.UI.Reactor.Factories;
 
 namespace Pagurian.Modules.Copilot;
 
-class UsageCell : ShellCell
+sealed class UsageCell(CopilotUsageModel model) : ShellCell
+{
+    public CopilotUsageModel Model { get; } = model;
+
+    public override Element CreateComponent() => View<UsageCellView>();
+
+    public override string? GetTooltip() => "GitHub Copilot Usage";
+
+    protected override Billboard? CreateBillboard() => new UsageBillboard(Model);
+}
+
+class UsageCellView : ShellCellView<UsageCell>
 {
     public override Element Render()
     {
-        var model = ModelAs<CopilotUsageModel>();
+        var model = UseCell().Model;
         var (_, setVersion) = UseState(0);
         var tick = UseRef(0);
         var scheme = UseColorScheme();
@@ -23,9 +34,8 @@ class UsageCell : ShellCell
         {
             void Changed() => setVersion(++tick.Current);
             model.Changed += Changed;
-            Theme.Changed += Changed;
-            return () => { model.Changed -= Changed; Theme.Changed -= Changed; };
-        }, model, Theme);
+            return () => model.Changed -= Changed;
+        }, model);
         var state = model.State;
         var category = state.Usage.PremiumInteractions;
         var percent = state.Status == CopilotUsageStatus.Ready && !state.IsLoggingIn &&

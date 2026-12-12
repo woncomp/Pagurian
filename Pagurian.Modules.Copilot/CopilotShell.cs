@@ -14,8 +14,7 @@ namespace Pagurian.Modules.Copilot;
     ConfigurationView = typeof(CopilotConfiguration))]
 public sealed class CopilotShell : Shell
 {
-    private readonly Dictionary<string, ShellCellHandle> _cells = new();
-    private readonly Dictionary<string, CopilotSessionCellModel> _cellModels = new();
+    private readonly Dictionary<string, CopilotSessionCell> _cells = new();
     private readonly CopilotSessionCellVisibility _visibility = new();
     private CopilotSessionIconSize _iconSize;
 
@@ -37,12 +36,11 @@ public sealed class CopilotShell : Shell
         CopilotSessionTracker.SessionEnded -= OnSessionEnded;
         CopilotSessionTracker.UiChanged -= OnTrackerChanged;
         CopilotSessionTracker.Stop();
-        foreach (var model in _cellModels.Values)
+        foreach (var model in _cells.Values)
             CopilotStatusColors.Drop(model.Session);
         foreach (var cell in _cells.Values)
             RemoveCell(cell);
         _cells.Clear();
-        _cellModels.Clear();
         _visibility.Clear();
         CopilotHookInstaller.Uninstall();
     }
@@ -63,31 +61,25 @@ public sealed class CopilotShell : Shell
     {
         if (_cells.ContainsKey(session.SessionId) || !_visibility.ShouldShow(session))
             return;
-        var model = new CopilotSessionCellModel(session, _iconSize);
-        _cellModels[session.SessionId] = model;
-        _cells[session.SessionId] = AddCell<SessionCell>(
-            model: model,
-            tooltip: () => $"{session.Name}\n{(string.IsNullOrWhiteSpace(session.Cwd) ? "Working directory unavailable" : session.Cwd)}",
-            billboard: () => new SessionBillboard(session, () => DismissSession(session)));
+        _cells[session.SessionId] = AddCell(
+            new CopilotSessionCell(session, _iconSize, () => DismissSession(session)));
     }
 
     private void DismissSession(CopilotSession session)
     {
         if (session.Status != CopilotSessionStatus.Idle ||
             !_cells.TryGetValue(session.SessionId, out var cell) ||
-            cell.Props.Model is not CopilotSessionCellModel model ||
-            !ReferenceEquals(model.Session, session))
+            !ReferenceEquals(cell.Session, session))
             return;
         _cells.Remove(session.SessionId);
         _visibility.Dismiss(session);
-        _cellModels.Remove(session.SessionId);
         CopilotStatusColors.Drop(session);
         RemoveCell(cell);
     }
 
     private void OnTrackerChanged()
     {
-        foreach (var model in _cellModels.Values)
+        foreach (var model in _cells.Values)
             model.EnforceSimpleModeEligibility();
         foreach (var dismissed in _visibility.DismissedSessions)
             if (CopilotSessionTracker.Find(dismissed.SessionId) is { } session)
@@ -100,7 +92,7 @@ public sealed class CopilotShell : Shell
         if (next == _iconSize)
             return;
         _iconSize = next;
-        foreach (var model in _cellModels.Values)
+        foreach (var model in _cells.Values)
             model.SetIconSize(next);
     }
 
@@ -108,7 +100,6 @@ public sealed class CopilotShell : Shell
     {
         _visibility.Forget(session);
         CopilotStatusColors.Drop(session);
-        _cellModels.Remove(session.SessionId);
         if (_cells.Remove(session.SessionId, out var cell))
             RemoveCell(cell);
     }

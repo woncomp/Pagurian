@@ -66,7 +66,10 @@ sealed class FixtureTheme : IThemeService
         _changed?.Invoke();
     }
 }
-sealed class FixtureShell : Shell;
+sealed class FixtureShell : Shell
+{
+    internal T Register<T>(T cell) where T : ShellCell => AddCell(cell);
+}
 
 sealed class DraftHost : Component
 {
@@ -97,7 +100,7 @@ sealed class DraftHost : Component
             ScrollViewer(VStack(8,
                     Component<UsagePaceCard, UsagePaceCardProps>(new(h.SavedA.Pace, h.Dark, h.HighContrast)),
                     HStack(8,
-                        Border(new ComponentElement(typeof(UsageCell), h.CellProps))
+                        Border(h.Cell.CreateComponent())
                             .Height(48).OnMount(root => h.CellRoot = root),
                         // Exact Metrics typography/layout baseline, no sampler start.
                         Border(FlexColumn(
@@ -141,7 +144,7 @@ sealed class Harness
         .Invoke(null, ["usage-ui-fixture"])!;
     internal CopilotUsageModel SavedA = null!, SavedB = null!;
     internal UsageConfigurationSource ConfigurationSource = null!;
-    internal ShellCellProps CellProps = null!;
+    internal UsageCell Cell = null!;
     internal FrameworkElement? CellRoot, MetricsRoot;
     internal JsonElement? Saved, Draft;
     internal bool Mounted = true, Dark = true, HighContrast, Terminal;
@@ -208,7 +211,7 @@ sealed class Harness
             ConfigurationSource = new((settings, _) => _draftModel = Model(settings), () => { });
             var shell = new FixtureShell();
             typeof(Shell).GetProperty(nameof(Shell.Theme))!.SetValue(shell, Theme);
-            CellProps = new(shell, SavedA, null, null, null);
+            Cell = shell.Register(new UsageCell(SavedA));
             DraftHost.Owner = this;
             _window = ReactorApp.OpenWindow(new WindowSpec
             {
@@ -218,8 +221,8 @@ sealed class Harness
             }, () => new DraftHost());
             _window.Show();
             var billboard = new UsageBillboard(SavedA);
-            typeof(Billboard).GetProperty("OwnerCell", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .SetValue(billboard, new ShellCellHandle("fixture-usage", typeof(UsageCell), CellProps));
+            typeof(Billboard).GetProperty("OwnerCell")!
+                .SetValue(billboard, Cell);
             var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
             var anchor = new BillboardAnchor(new Windows.Graphics.RectInt32(
                 work.X + 32, work.Y + work.Height - 48, 100, 40), work);

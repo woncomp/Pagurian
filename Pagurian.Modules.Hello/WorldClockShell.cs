@@ -13,9 +13,7 @@ public sealed class WorldClockShell : Shell
     public event Action? Changed;
 
     public override void Startup() =>
-        AddCell<WorldClockCell>(
-            tooltip: () => WorldClockCell.Tooltip(this),
-            billboard: () => new WorldClockBillboard());
+        AddCell(new WorldClockCell());
 
     public override void OnSettingsChanged() => Changed?.Invoke();
 }

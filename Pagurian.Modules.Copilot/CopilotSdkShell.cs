@@ -8,7 +8,7 @@ namespace Pagurian.Modules.Copilot;
     ConfigurationView = typeof(CopilotSdkConfiguration))]
 public sealed class CopilotSdkShell : Shell
 {
-    private readonly Dictionary<string, ShellCellHandle> _cells = new();
+    private readonly Dictionary<string, CopilotSdkSessionCell> _cells = new();
     private readonly CopilotSessionCellVisibility _visibility = new();
     private CopilotSdkSessionService? _service;
 
@@ -53,17 +53,15 @@ public sealed class CopilotSdkShell : Shell
         if (_service?.IsTracked(session) != true ||
             _cells.ContainsKey(session.SessionId) || !_visibility.ShouldShow(session))
             return;
-        _cells[session.SessionId] = AddCell<SessionCell>(
-            model: session,
-            tooltip: () => SdkTooltip(session),
-            billboard: () => new SessionBillboard(session, () => DismissSession(session)));
+        _cells[session.SessionId] = AddCell(
+            new CopilotSdkSessionCell(session, () => DismissSession(session)));
     }
 
     private void DismissSession(CopilotSession session)
     {
         if (session.Status != CopilotSessionStatus.Idle ||
             !_cells.TryGetValue(session.SessionId, out var cell) ||
-            !ReferenceEquals(cell.Props.Model, session))
+            !ReferenceEquals(cell.Session, session))
             return;
         _cells.Remove(session.SessionId);
         _visibility.Dismiss(session);
@@ -82,21 +80,11 @@ public sealed class CopilotSdkShell : Shell
     {
         _visibility.Forget(session);
         if (_cells.TryGetValue(session.SessionId, out var current) &&
-            !ReferenceEquals(current.Props.Model, session))
+            !ReferenceEquals(current.Session, session))
             return;
         CopilotStatusColors.Drop(session);
         if (_cells.Remove(session.SessionId, out var cell))
             RemoveCell(cell);
     }
 
-    private static string SdkTooltip(CopilotSession session)
-    {
-        var cwd = string.IsNullOrWhiteSpace(session.Cwd)
-            ? "Working directory unavailable"
-            : session.Cwd;
-        var health = session.SdkReadHealth == CopilotSdkReadHealth.Healthy
-            ? "SDK persisted-event inference"
-            : $"SDK data {session.SdkReadHealth}";
-        return $"{session.Name}\n{cwd}\n{health}";
-    }
 }

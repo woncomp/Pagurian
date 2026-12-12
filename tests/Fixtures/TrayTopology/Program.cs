@@ -190,12 +190,12 @@ public sealed class ProbeShell : Shell
 {
     internal static int Started, Stopped;
     internal readonly List<string> Messages = new();
-    public override void Startup() { Started++; AddCell<ProbeCell>(); }
+    public override void Startup() { Started++; AddCell(new ProbeCell()); }
     public override void Shutdown() { Stopped++; }
     public override void OnMessage(ShellMessage message) => Messages.Add(message.Command);
 }
 
 public sealed class ProbeCell : ShellCell
 {
-    public override Element Render() => Border(null);
+    public override Element CreateComponent() => Border(null);
 }

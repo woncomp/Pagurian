@@ -10,13 +10,31 @@ namespace Pagurian.Modules.Metrics;
 // CPU/memory tray cell: a thin gauge across the top, then two centered lines
 // (percent over label) — about as tall as the clock's two lines. The model is
 // the SystemMetricKind; the cell works standalone for either kind.
-class MetricsCell : ShellCell
+abstract class MetricsCell(SystemMetricKind kind) : ShellCell
+{
+    public SystemMetricKind Kind { get; } = kind;
+
+    public override Element CreateComponent() => View<MetricsCellView>();
+}
+
+sealed class CpuMetricsCell() : MetricsCell(SystemMetricKind.Cpu)
+{
+    protected override Billboard? CreateBillboard() => new CpuBillboard();
+}
+
+sealed class MemMetricsCell() : MetricsCell(SystemMetricKind.Memory)
+{
+    protected override Billboard? CreateBillboard() => new MemBillboard();
+}
+
+class MetricsCellView : ShellCellView<MetricsCell>
 {
     private const double FontSizeDip = 12;
     private const double PaddingXDip = 6;
 
     public override Element Render()
     {
+        var cell = UseCell();
         var (_, setVersion) = UseState(0);
         var tick = UseRef(0);
 
@@ -27,15 +45,13 @@ class MetricsCell : ShellCell
         {
             void OnChanged() => setVersion(++tick.Current);
             SystemMetricsTracker.UiChanged += OnChanged;
-            Theme.Changed += OnChanged;
             return () =>
             {
                 SystemMetricsTracker.UiChanged -= OnChanged;
-                Theme.Changed -= OnChanged;
             };
         }, Array.Empty<object>());
 
-        var kind = ModelAs<SystemMetricKind>();
+        var kind = cell.Kind;
         var snapshot = kind == SystemMetricKind.Cpu
             ? (object?)SystemMetricsTracker.Cpu
             : SystemMetricsTracker.Memory;

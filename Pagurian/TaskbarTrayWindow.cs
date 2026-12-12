@@ -169,7 +169,7 @@ class TaskbarTrayWindow : Component
         if (overflow && _surface.Edge == TrayEdge.Left)
             items.Add(OverflowArrow());
         items.AddRange(renderCells.Select(cell =>
-            (Element)(Border(new ComponentElement(cell.ViewType, cell.Props))
+            (Element)(Border(cell.CreateComponent())
                 with { CornerRadius = HoverCornerRadiusDip })
                 .Background(HoverBrushFor(cell.Key))
                 .Margin(HoverMarginXDip, HoverMarginYDip, HoverMarginXDip, HoverMarginYDip)

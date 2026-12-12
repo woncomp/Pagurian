@@ -28,6 +28,7 @@ static class TraySurfaceController
     private static TraySurface? _overflowSurface;
     private static TaskbarInterop.RECT? _overflowArrowRect;
     private static BillboardAnchor? _billboardCachedAnchor;
+    private static (ShellCell Cell, TraySurface Surface, BillboardAnchor? Anchor)? _clickContext;
     private static bool _pressed, _wasLeftButtonDown, _wasEscapeDown, _reconcileQueued;
     private static int _tooltipHoverTicks;
     private static DateTime _nextTopologyCheck;
@@ -316,8 +317,8 @@ static class TraySurfaceController
             ApplyEffectiveBrushColor();
         }
 
-        // Tooltip: after a short dwell on a cell that has a GetTooltip
-        // delegate, show its text above the cell; hide on leave and on any
+        // Tooltip: after a short dwell, read the cell's tooltip;
+        // hide on leave and on any
         // click, and don't re-dwell while a billboard is open.
         if (clickEdge)
         {
@@ -332,7 +333,7 @@ static class TraySurfaceController
             HideTooltip();
         }
         else if (hoverKey != null && hoverSurface != null
-                 && TrayManager.FindCell(hoverKey)?.Props.GetTooltip != null
+                 && TrayManager.FindCell(hoverKey) != null
                  && (_billboardSession == null || _billboardSession.State == BillboardSessionState.Closed))
         {
             _tooltipHoverTicks++;
@@ -370,14 +371,19 @@ static class TraySurfaceController
             {
                 CloseOverflow();
             }
-            if (cell.Props.OnClicked is { } onClicked)
+            var previousContext = _clickContext;
+            _clickContext = (cell, hoverSurface, cachedAnchor);
+            try
             {
-                CloseBillboard();
-                onClicked();
+                cell.OnClicked();
             }
-            else if (cell.Props.CreateBillboard != null)
+            catch (Exception ex)
             {
-                ToggleBillboard(cell, hoverSurface, cachedAnchor);
+                PagurianLog.HostError($"cell click failed owner={cell.Key}", ex);
+            }
+            finally
+            {
+                _clickContext = previousContext;
             }
         }
         else
@@ -394,7 +400,7 @@ static class TraySurfaceController
     }
 
     // Shows the cell's tooltip above the cell (below it when there is no room
-    // above on that display). The text is read from the delegate at show
+    // above on that display). The text is read from the cell at show
     // time, so it is always current.
     private static void ShowTooltip(string cellKey, TraySurface surface)
     {
@@ -403,7 +409,13 @@ static class TraySurfaceController
         if (cell == null || rect == null || surface.Window == null)
             return;
 
-        var text = cell.Props.GetTooltip?.Invoke();
+        string? text;
+        try { text = cell.GetTooltip(); }
+        catch (Exception ex)
+        {
+            PagurianLog.HostError($"cell tooltip failed owner={cell.Key}", ex);
+            return;
+        }
         if (string.IsNullOrEmpty(text))
             return;
 
@@ -432,8 +444,13 @@ static class TraySurfaceController
         _tooltipWindow = null;
     }
 
-    private static void ToggleBillboard(ShellCellHandle cell, TraySurface surface,
-        BillboardAnchor? cachedAnchor = null)
+    internal static void HideBillboard(ShellCell cell)
+    {
+        if (_billboardOwnerKey == cell.Key)
+            CloseBillboard();
+    }
+
+    internal static void ToggleBillboard(ShellCell cell)
     {
         if (_billboardSession is { State: not BillboardSessionState.Closed } &&
             _billboardOwnerKey == cell.Key)
@@ -441,13 +458,35 @@ static class TraySurfaceController
             CloseBillboard();
             return;
         }
-        CloseBillboard();
-        HideTooltip();
+        ShowBillboard(cell);
+    }
 
+    internal static void ShowBillboard(ShellCell cell)
+    {
+        if (!cell.Owner.Cells.Contains(cell) ||
+            !ReferenceEquals(TrayManager.FindCell(cell.Key), cell))
+            return;
+        var context = _clickContext;
+        var surface = context is { } click && ReferenceEquals(click.Cell, cell)
+            ? click.Surface
+            : _surfaces.Values.FirstOrDefault(s =>
+                TrayManager.CellsForSurface(s.Key).Any(c => ReferenceEquals(c, cell)));
+        if (surface == null)
+            return;
+        var cachedAnchor = context is { } current && ReferenceEquals(current.Cell, cell)
+            ? current.Anchor : null;
+        if (_billboardOwnerKey == cell.Key &&
+            _billboardSession is { State: not BillboardSessionState.Closed })
+            return;
         try
         {
-            var billboard = cell.Props.CreateBillboard!();
-            if (billboard == null || (cachedAnchor == null && CellRectPx(cell.Key) == null))
+            var billboard = cell.CreateBillboard();
+            if (billboard == null || !cell.Owner.Cells.Contains(cell) ||
+                (cachedAnchor == null && CellRectPx(cell.Key) == null))
+                return;
+            CloseBillboard();
+            HideTooltip();
+            if (!cell.Owner.Cells.Contains(cell))
                 return;
             billboard.OwnerCell = cell;
             _billboardOwnerKey = cell.Key;

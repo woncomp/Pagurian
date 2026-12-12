@@ -30,7 +30,7 @@ internal sealed class ShellTray
 
     internal IReadOnlyList<Shell> Shells => _shells;
 
-    internal IReadOnlyList<ShellCellHandle> Cells { get; private set; } = [];
+    internal IReadOnlyList<ShellCell> Cells { get; private set; } = [];
 
     internal event Action? CellsChanged;
 
@@ -169,6 +169,10 @@ internal sealed class ShellTray
         {
             PagurianLog.HostError($"tray: {shell.GetType().FullName} Shutdown failed", ex);
         }
+        finally
+        {
+            shell.Channel = null;
+        }
     }
 
     // Recomputes the flattened cell list; returns true when it changed.
@@ -186,5 +190,8 @@ internal sealed class ShellTray
     private sealed class Channel(ShellTray tray) : IShellHostChannel
     {
         public void NotifyCellsChanged() => tray.NotifyCellsChanged();
+        public void ShowBillboard(ShellCell cell) => TraySurfaceController.ShowBillboard(cell);
+        public void HideBillboard(ShellCell cell) => TraySurfaceController.HideBillboard(cell);
+        public void ToggleBillboard(ShellCell cell) => TraySurfaceController.ToggleBillboard(cell);
     }
 }

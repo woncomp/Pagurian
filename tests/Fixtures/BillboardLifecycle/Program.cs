@@ -325,8 +325,10 @@ sealed class Harness
     private static void Bind(Billboard billboard, Shell shell, FakeTheme theme)
     {
         typeof(Shell).GetProperty(nameof(Shell.Theme))!.SetValue(shell, theme);
-        var cell = new ShellCellHandle("fixture", typeof(TestCell), new ShellCellProps(shell, null, null, null, null));
-        typeof(Billboard).GetProperty("OwnerCell", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+        var cell = new TestCell();
+        typeof(ShellCell).GetMethod("Bind", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(cell, [shell]);
+        typeof(Billboard).GetProperty("OwnerCell")!
             .SetValue(billboard, cell);
     }
 
@@ -474,7 +476,7 @@ sealed class EmptyContent : Component
 
 sealed class TestCell : ShellCell
 {
-    public override Element Render() => Border(null);
+    public override Element CreateComponent() => Border(null);
 }
 
 sealed class TestShell : Shell { }

@@ -13,7 +13,7 @@ internal sealed record TrayPresentationPlan(
     bool Pending,
     bool Overflow,
     ImmutableArray<string> MainKeys,
-    ImmutableArray<ShellCellHandle> OverflowCells,
+    ImmutableArray<ShellCell> OverflowCells,
     double MainWidthDip,
     double CapacityDip,
     double ArrowWidthDip,
@@ -32,12 +32,12 @@ internal sealed class TrayPresentationPlanner
         internal bool ModeStuck;
     }
 
-    private sealed class CellState(ShellCellHandle Cell, double ActualWidth,
+    private sealed class CellState(ShellCell Cell, double ActualWidth,
         bool SimpleSupported, bool Simple, bool SimpleKnown,
         bool SimpleAllowed, bool SimplePrioritized, long SimplePriority,
         double NormalWidth, double SimpleWidth)
     {
-        internal ShellCellHandle Cell { get; } = Cell;
+        internal ShellCell Cell { get; } = Cell;
         internal string Key { get; } = Cell.Key;
         internal double ActualWidth { get; } = ActualWidth;
         internal bool SimpleSupported { get; } = SimpleSupported;
@@ -56,7 +56,7 @@ internal sealed class TrayPresentationPlanner
     internal TrayPresentationPlanner(double arrowWidthDip) => _arrowWidthDip = arrowWidthDip;
 
     internal TrayPresentationPlan Measure(
-        IReadOnlyList<(ShellCellHandle Cell, double Width)> measured, double capacityDip)
+        IReadOnlyList<(ShellCell Cell, double Width)> measured, double capacityDip)
     {
         var states = new List<CellState>(measured.Count);
         var seen = new HashSet<string>();
@@ -75,7 +75,7 @@ internal sealed class TrayPresentationPlanner
         if (normalTotal <= capacityDip + 0.001)
             return Plan(false, states, [], capacityDip);
 
-        // Simplify one cell at a time. A model policy may reorder the candidates
+        // Simplify one cell at a time. A cell policy may reorder the candidates
         // inside their owning Shell (oldest inactive Copilot session first);
         // Shell order and the anchored cell order otherwise stay untouched. An
         // unknown Simple width yields a request and the next render/measurement;
@@ -144,14 +144,14 @@ internal sealed class TrayPresentationPlanner
     private static IEnumerable<CellState> SimplifyOrder(IReadOnlyList<CellState> states)
     {
         // Cells of one Shell are contiguous in tray order. Keep Shell groups in
-        // their anchored order; only inside a group may a model policy promote
+        // their anchored order; only inside a group may a cell policy promote
         // eligible cells ahead of unprioritized siblings.
         int start = 0;
         while (start < states.Count)
         {
-            var owner = states[start].Cell.Props.Owner;
+            var owner = states[start].Cell.Owner;
             int end = start + 1;
-            while (end < states.Count && ReferenceEquals(states[end].Cell.Props.Owner, owner))
+            while (end < states.Count && ReferenceEquals(states[end].Cell.Owner, owner))
                 end++;
             var candidates = new List<(CellState State, int Index)>();
             for (int index = start; index < end; index++)
@@ -171,7 +171,7 @@ internal sealed class TrayPresentationPlanner
         }
     }
 
-    private CellState State(ShellCellHandle cell, double width)
+    private CellState State(ShellCell cell, double width)
     {
         if (!_widths.TryGetValue(cell.Key, out var widths))
             _widths[cell.Key] = widths = new();
@@ -181,13 +181,13 @@ internal sealed class TrayPresentationPlanner
         bool allowed = true;
         bool prioritized = false;
         long priority = 0;
-        if (cell.Props.Model is IShellCellSimpleMode mode && !widths.ModeStuck)
+        if (cell is IShellCellSimpleMode mode && !widths.ModeStuck)
         {
             try
             {
                 simple = mode.IsSimpleMode;
                 supported = true;
-                if (cell.Props.Model is IShellCellSimpleModePolicy policy)
+                if (cell is IShellCellSimpleModePolicy policy)
                 {
                     allowed = policy.CanUseSimpleMode;
                     priority = policy.SimpleModePriority;

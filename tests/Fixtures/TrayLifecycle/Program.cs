@@ -41,18 +41,24 @@ sealed class ProbeModel
 public sealed class ProbeShell : Shell
 {
     internal ProbeModel Model = new();
-    internal ShellCellHandle? Handle;
-    public override void Startup() => Handle = AddCell<ProbeCell>(Model);
+    internal ProbeCell? Handle;
+    public override void Startup() => Handle = AddCell(new ProbeCell(Model));
     public override void Shutdown() { if (Handle != null) RemoveCell(Handle); }
-    internal void Add() => Handle = AddCell<ProbeCell>(new ProbeModel());
+    internal void Add() => Handle = AddCell(new ProbeCell(new ProbeModel()));
     internal void Remove() { if (Handle != null) RemoveCell(Handle); }
 }
 public sealed class ProbeCell : ShellCell
 {
+    internal ProbeCell(ProbeModel model) => Model = model;
+    internal ProbeModel Model { get; }
+    public override Element CreateComponent() => View<ProbeCellView>();
+}
+public sealed class ProbeCellView : ShellCellView<ProbeCell>
+{
     private static readonly SolidColorBrush Fill = new(Microsoft.UI.Colors.Teal);
     public override Element Render()
     {
-        var model = ModelAs<ProbeModel>();
+        var model = UseCell().Model;
         var (width, setWidth) = UseState(model.Width);
         model.Resize = setWidth;
         UseEffect(() => { model.Mounts++; return () => model.Unmounts++; }, []);
@@ -71,7 +77,7 @@ public sealed class SizedProbeShell : Shell
     public override void Startup()
     {
         var width = InstanceId switch { "2001" => 50.25, "2002" => 60.5, "2003" => 70.75, _ => 80.25 };
-        AddCell<ProbeCell>(new ProbeModel { Width = width });
+        AddCell(new ProbeCell(new ProbeModel { Width = width }));
     }
 }
 
@@ -233,7 +239,7 @@ sealed class OverflowHarness
                     CheckGeometry();
                     var first = _session.Snapshot!.Cells[0];
                     _oldWidth = first.WidthDip;
-                    var model = (ProbeModel)TrayManager.FindCell(first.Key)!.Props.Model!;
+                    var model = ((ProbeCell)TrayManager.FindCell(first.Key)!).Model;
                     model.Width += 9.25;
                     model.Resize!(model.Width);
                     Next(4);
@@ -563,6 +569,15 @@ sealed class Harness
                 _session.Close();
                 TrayManager.ShutdownAll();
                 if (_realTaskbar) _parent.Close();
+            });
+            var cellContract = new CellContractTests();
+            Step(100, cellContract.Start);
+            Step(300, cellContract.Change);
+            Step(200, cellContract.FlipTheme);
+            Step(200, cellContract.Close);
+            Step(100, () =>
+            {
+                cellContract.VerifyClosed();
                 Console.WriteLine($"Tray lifecycle passed: {_checks} assertions.");
                 Environment.Exit(0);
             });

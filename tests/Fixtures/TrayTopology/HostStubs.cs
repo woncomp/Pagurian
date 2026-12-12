@@ -21,3 +21,9 @@ static class HostSettings
         Path.GetTempPath(), "pagurian-topology-fixture-" + Guid.NewGuid().ToString("N")[..8]);
     public static string ConfigDir => TestDir;
 }
+static class TraySurfaceController
+{
+    internal static void ShowBillboard(ShellCell cell) { }
+    internal static void HideBillboard(ShellCell cell) { }
+    internal static void ToggleBillboard(ShellCell cell) { }
+}

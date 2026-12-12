@@ -19,3 +19,9 @@ static class ModuleLoader
     internal static readonly Dictionary<string, ShellAttribute> Catalog = new();
     internal static bool TryGetKind(string type, out ShellAttribute kind) => Catalog.TryGetValue(type, out kind!);
 }
+static class TraySurfaceController
+{
+    internal static void ShowBillboard(ShellCell cell) { }
+    internal static void HideBillboard(ShellCell cell) { }
+    internal static void ToggleBillboard(ShellCell cell) { }
+}

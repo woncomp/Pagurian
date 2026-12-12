@@ -39,9 +39,12 @@ sealed class FixtureTheme : IThemeService
     public void Refresh(bool dark) { IsDark = dark; Changed?.Invoke(); }
 }
 
-sealed class FixtureShell : Shell;
+sealed class FixtureShell : Shell
+{
+    internal T Register<T>(T cell) where T : ShellCell => AddCell(cell);
+}
 sealed class CellProbe(
-    ShellCellProps props,
+    ShellCell cell,
     string status,
     string project,
     string name,
@@ -49,7 +52,7 @@ sealed class CellProbe(
     bool hasProjectBoundaries,
     bool isSimple = false)
 {
-    public ShellCellProps Props { get; } = props;
+    public ShellCell Cell { get; } = cell;
     public string Status { get; } = status;
     public string Project { get; } = project;
     public string Name { get; } = name;
@@ -65,10 +68,10 @@ sealed class CellsView(IReadOnlyList<CellProbe> cells, Element? trailing) : Comp
     {
         Element[] rows = Enumerable.Range(0, (int)Math.Ceiling(cells.Count / 5.0))
             .Select(row => (Element)HStack(0, cells.Skip(row * 5).Take(5).Select(cell =>
-                Border(new ComponentElement(Harness.Type("SessionCell"), cell.Props))
+                Border(cell.Cell.CreateComponent())
                     .Height(48)
                     .OnMount(root => cell.Root = root)
-                    .WithKey(cell.Props.Model!.GetHashCode().ToString())).ToArray())
+                    .WithKey(cell.Cell.GetHashCode().ToString())).ToArray())
                 .WithKey(row.ToString()))
             .ToArray();
         return VStack(0, trailing is null ? rows : rows.Append(trailing).ToArray());
@@ -183,19 +186,19 @@ sealed class Harness
                 Require(Math.Abs(_simpleMediumCell.Root!.ActualWidth - _mediumWidth) < .5,
                     "A compact session that resumed Work stayed compact");
                 SetSimpleStatus(_simpleMediumCell, "Idle");
-                ((IShellCellSimpleMode)_simpleMediumCell.Props.Model!).SetSimpleMode(true);
+                ((IShellCellSimpleMode)_simpleMediumCell.Cell).SetSimpleMode(true);
             });
             _steps.Enqueue(() =>
             {
                 Require(Math.Abs(_simpleMediumCell.Root!.ActualWidth - _simpleWidth) < .5,
                     "An idle session did not return to compact width");
-                ((IShellCellSimpleMode)_simpleLargeCell.Props.Model!).SetSimpleMode(false);
+                ((IShellCellSimpleMode)_simpleLargeCell.Cell).SetSimpleMode(false);
             });
             _steps.Enqueue(() =>
             {
                 Require(Math.Abs(_simpleLargeCell.Root!.ActualWidth / _mediumWidth - 1.6) < .01,
                     "Leaving compact mode did not restore the configured Large width");
-                ((IShellCellSimpleMode)_simpleLargeCell.Props.Model!).SetSimpleMode(true);
+                ((IShellCellSimpleMode)_simpleLargeCell.Cell).SetSimpleMode(true);
             });
             _steps.Enqueue(CheckSimpleCells);
             _steps.Enqueue(() =>
@@ -432,10 +435,9 @@ sealed class Harness
         Set(session, "ProjectName", project);
         Set(session, "Client", EnumValue("CopilotClientKind", client));
         Set(session, "Status", EnumValue("CopilotSessionStatus", status));
-        object model = isLarge
-            ? New("CopilotSessionCellModel", session, EnumValue("CopilotSessionIconSize", "Large"))
-            : session;
-        return new(new(_shell, model, null, null, null), status, project, name, isLarge,
+        var cell = (ShellCell)New("CopilotSessionCell", session,
+            EnumValue("CopilotSessionIconSize", isLarge ? "Large" : "Medium"), null);
+        return new(_shell.Register(cell), status, project, name, isLarge,
             isLarge);
     }
 
@@ -453,31 +455,30 @@ sealed class Harness
         Set(session, "ProjectName", project);
         Set(session, "Client", EnumValue("CopilotClientKind", client));
         Set(session, "Status", EnumValue("CopilotSessionStatus", status));
-        object model = New("CopilotSessionCellModel", session,
-            EnumValue("CopilotSessionIconSize", isLarge ? "Large" : "Medium"));
+        var model = (ShellCell)New("CopilotSessionCell", session,
+            EnumValue("CopilotSessionIconSize", isLarge ? "Large" : "Medium"), null);
         ((IShellCellSimpleMode)model).SetSimpleMode(true);
-        return new(new(_shell, model, null, null, null), status, project, name, isLarge,
+        return new(_shell.Register(model), status, project, name, isLarge,
             false, isSimple: true);
     }
 
     private Element MetricsProbe()
     {
         var assembly = Assembly.Load("Pagurian.Modules.Metrics");
-        var view = assembly.GetType("Pagurian.Modules.Metrics.MetricsCell", true)!;
-        var kind = assembly.GetType("Pagurian.Modules.Metrics.SystemMetricKind", true)!;
-        var model = Enum.Parse(kind, "Cpu");
-        return HStack(0, new ComponentElement(view, new ShellCellProps(_shell, model, null, null, null))
+        var type = assembly.GetType("Pagurian.Modules.Metrics.CpuMetricsCell", true)!;
+        var cell = _shell.Register((ShellCell)Activator.CreateInstance(type, nonPublic: true)!);
+        return HStack(0, cell.CreateComponent()
                 .Height(48)
                 .OnMount(root => _metricRoot = root))
             .WithKey("metrics-cpu-probe");
     }
 
     private static void SetIconSize(CellProbe cell, string size) =>
-        cell.Props.Model!.GetType().GetMethod("SetIconSize")!.Invoke(
-            cell.Props.Model, [EnumValue("CopilotSessionIconSize", size)]);
+        cell.Cell.GetType().GetMethod("SetIconSize")!.Invoke(
+            cell.Cell, [EnumValue("CopilotSessionIconSize", size)]);
 
-    private static IReadOnlyList<ShellCellHandle> ShellCells(Shell shell) =>
-        (IReadOnlyList<ShellCellHandle>)typeof(Shell).GetProperty(
+    private static IReadOnlyList<ShellCell> ShellCells(Shell shell) =>
+        (IReadOnlyList<ShellCell>)typeof(Shell).GetProperty(
             "Cells", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
 
     private static void NotifyShell(Shell shell, string method, object session) =>
@@ -527,7 +528,7 @@ sealed class Harness
         var since = DateTimeOffset.Parse("2026-09-12T04:05:06Z");
         Set(session, "Status", EnumValue("CopilotSessionStatus", "Idle"));
         Set(session, "InactiveSince", since);
-        var model = New("CopilotSessionCellModel", session, EnumValue("CopilotSessionIconSize", "Medium"));
+        var model = New("CopilotSessionCell", session, EnumValue("CopilotSessionIconSize", "Medium"), null);
         var mode = (IShellCellSimpleMode)model;
         var policy = (IShellCellSimpleModePolicy)model;
         Require(policy.CanUseSimpleMode && policy.SimpleModePriority == since.UtcTicks,
@@ -639,9 +640,10 @@ sealed class Harness
         }
         NotifyShell(shell, "OnSessionStarted", _model);
         var owner = ShellCells(shell).Single();
-        var view = owner.Props.CreateBillboard!()
+        var view = (Billboard?)typeof(ShellCell).GetMethod("CreateBillboard",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(owner, null)
             ?? throw new InvalidOperationException("Session cell has no billboard");
-        typeof(Billboard).GetProperty("OwnerCell", BindingFlags.Instance | BindingFlags.NonPublic)!
+        typeof(Billboard).GetProperty("OwnerCell")!
             .SetValue(view, owner);
         var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
         var anchor = new BillboardAnchor(new RectInt32(work.X + 32, work.Y + work.Height - 48, 100, 40), work);
@@ -702,7 +704,7 @@ sealed class Harness
 
     private static void SetSimpleStatus(CellProbe cell, string status)
     {
-        var model = cell.Props.Model!;
+        var model = cell.Cell;
         var session = model.GetType().GetProperty("Session")!.GetValue(model)!;
         Set(session, "Status", EnumValue("CopilotSessionStatus", status));
         model.GetType().GetMethod("EnforceSimpleModeEligibility",
