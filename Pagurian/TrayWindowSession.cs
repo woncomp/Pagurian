@@ -248,6 +248,7 @@ internal sealed class TrayWindowSession
             if (!TaskbarTrayLayout.Equivalent(Snapshot, next))
             {
                 var rect = next.BoundsPx;
+                _panel.ViewportWidth = rect.Width / WindowScale;
                 if (!insideArrange)
                     _panel.Arrange(new Rect(0, 0, rect.Width / WindowScale, rect.Height / WindowScale));
                 bool positioned = Position(rect);
@@ -486,6 +487,7 @@ internal sealed class TrayWindowSession
         private readonly Action _changed, _arranged;
         private readonly ScaleTransform _transform = new();
         private double _scale = 1;
+        private double _viewportWidth;
         private Size _last;
         internal double ContentScale
         {
@@ -493,6 +495,11 @@ internal sealed class TrayWindowSession
             set { if (_scale == value) return; _scale = value; InvalidateMeasure(); }
         }
         internal HorizontalAlignment ContentAlignment { get; set; } = HorizontalAlignment.Left;
+        internal double ViewportWidth
+        {
+            get => _viewportWidth;
+            set { if (_viewportWidth == value) return; _viewportWidth = value; InvalidateArrange(); }
+        }
         internal NaturalTrayPanel(Border content, Action changed, Action arranged)
         {
             _content = content;
@@ -511,11 +518,10 @@ internal sealed class TrayWindowSession
         protected override Size ArrangeOverride(Size finalSize)
         {
             _transform.ScaleX = _transform.ScaleY = ContentScale;
-            // A right surface keeps its anchored cells at the window's right
-            // edge; cells that no longer fit stay mounted only for measurement
-            // and are clipped on the left.
+            // XAML can arrange at the unconstrained DesiredSize despite the
+            // narrower HWND. Anchor to the committed viewport, not finalSize.
             var x = ContentAlignment == HorizontalAlignment.Right
-                ? finalSize.Width - _content.DesiredSize.Width * ContentScale : 0;
+                ? ViewportWidth - _content.DesiredSize.Width * ContentScale : 0;
             _content.Arrange(new Rect(x, 0, _content.DesiredSize.Width, TaskbarTrayWindow.ContentHeightDip));
             // A child-only render can reach XAML layout before the queued low
             // priority callback. Commit the HWND before this arrange is painted,

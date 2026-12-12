@@ -156,10 +156,19 @@ class TaskbarTrayWindow : Component
         }
         _layout.SetCells(cells);
         var overflow = _layout.Overflow;
+        var renderCells = cells;
+        if (overflow && _surface.Edge == TrayEdge.Right)
+        {
+            // The right-aligned viewport clips measurement-only cells on the
+            // left. Keep the planned main cells next to the arrow on the right.
+            var main = _layout.MainKeys.ToHashSet();
+            renderCells = [.. cells.Where(cell => !main.Contains(cell.Key)),
+                .. cells.Where(cell => main.Contains(cell.Key))];
+        }
         var items = new List<Element>(cells.Length + 1);
         if (overflow && _surface.Edge == TrayEdge.Left)
             items.Add(OverflowArrow());
-        items.AddRange(cells.Select(cell =>
+        items.AddRange(renderCells.Select(cell =>
             (Element)(Border(new ComponentElement(cell.ViewType, cell.Props))
                 with { CornerRadius = HoverCornerRadiusDip })
                 .Background(HoverBrushFor(cell.Key))
@@ -171,6 +180,7 @@ class TaskbarTrayWindow : Component
                 .WithKey(cell.Key)));
         if (overflow && _surface.Edge == TrayEdge.Right)
             items.Add(OverflowArrow());
+        _layout.PresentationRendered();
         return HStack(0, items.ToArray())
             .HorizontalAlignment(_surface.Edge == TrayEdge.Right
                 ? Microsoft.UI.Xaml.HorizontalAlignment.Right

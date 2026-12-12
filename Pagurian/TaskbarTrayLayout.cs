@@ -17,6 +17,7 @@ internal sealed class TaskbarTrayLayout
     private readonly Dictionary<(string Key, bool Simple), int> _modeAttempts = new();
     private ShellCellHandle[] _cells = [];
     private bool? _overflow;
+    private bool _presentationRendered;
 
     internal TaskbarTrayLayout()
     {
@@ -27,7 +28,9 @@ internal sealed class TaskbarTrayLayout
     internal event Action<string>? Diagnostic;
     internal event Action? PresentationChanged;
     internal bool Overflow => _overflow == true;
+    internal ImmutableArray<string> MainKeys { get; private set; } = [];
     internal TrayPresentationPlan? PendingPlan { get; private set; }
+    internal void PresentationRendered() => _presentationRendered = true;
     internal void Mounted(string key)
     {
         MountCount++;
@@ -115,40 +118,45 @@ internal sealed class TaskbarTrayLayout
             return null;
         }
         PendingPlan = null;
-        if (_overflow != plan.Overflow)
+        if (_overflow != plan.Overflow || !MainKeys.SequenceEqual(plan.MainKeys))
         {
             _overflow = plan.Overflow;
+            MainKeys = plan.MainKeys;
+            _presentationRendered = false;
             PresentationChanged?.Invoke();
         }
+        if (!_presentationRendered) return null;
 
         double total = plan.MainWidthDip;
         var visible = plan.MainKeys.ToHashSet();
         var bounds = surface.Place(total);
         var cells = ImmutableArray.CreateBuilder<TrayCellLayout>(widths.Count(c => visible.Contains(c.Cell.Key)));
-        double left = bounds.Left;
+        // Keep the right anchor through fractional-pixel window rounding, and
+        // share each rounded boundary between adjoining hit targets.
+        double left = surface.Edge == TrayEdge.Right ? bounds.Right - total * surface.Scale : bounds.Left;
+        int Boundary(double position) => Math.Clamp((int)Math.Round(position), bounds.Left, bounds.Right);
+        TaskbarInterop.RECT Rect(int start, int end) => new()
+        {
+            Left = start, Right = end, Top = bounds.Top, Bottom = bounds.Bottom,
+        };
+        TaskbarInterop.RECT? arrow = null;
+        if (plan.HasArrow && surface.Edge == TrayEdge.Left)
+        {
+            left += plan.ArrowWidthDip * surface.Scale;
+            arrow = Rect(bounds.Left, Boundary(left));
+        }
         foreach (var (cell, width) in widths)
         {
             if (!visible.Contains(cell.Key)) continue;
             double right = left + width * surface.Scale;
-            cells.Add(new(cell.Key, width, new TaskbarInterop.RECT
-            {
-                Left = (int)left, Right = (int)right, Top = bounds.Top, Bottom = bounds.Bottom,
-            }));
+            var last = cells.Count == cells.Capacity - 1;
+            cells.Add(new(cell.Key, width, Rect(cells.Count == 0 && arrow == null ? bounds.Left : Boundary(left),
+                last && (!plan.HasArrow || surface.Edge == TrayEdge.Left) ? bounds.Right : Boundary(right))));
             left = right;
         }
 
-        TaskbarInterop.RECT? arrow = null;
-        if (plan.HasArrow)
-        {
-            var arrowWidth = plan.ArrowWidthDip * surface.Scale;
-            arrow = new TaskbarInterop.RECT
-            {
-                Left = surface.Edge == TrayEdge.Right ? (int)Math.Round(bounds.Right - arrowWidth) : bounds.Left,
-                Right = surface.Edge == TrayEdge.Right ? bounds.Right : (int)Math.Round(bounds.Left + arrowWidth),
-                Top = bounds.Top,
-                Bottom = bounds.Bottom,
-            };
-        }
+        if (plan.HasArrow && surface.Edge == TrayEdge.Right)
+            arrow = Rect(Boundary(left), bounds.Right);
         return new(version, cells.MoveToImmutable(), total, surface.Scale, windowScale, bounds,
             arrow, plan);
     }

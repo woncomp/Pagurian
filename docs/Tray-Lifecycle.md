@@ -125,9 +125,31 @@ caches its last valid anchor before the overflow window closes. Hit rects come
 only from the committed main or overflow snapshot, so clipped measurement-only
 content never responds to input.
 
-`tests/Verify-TrayLifecycle.ps1 -Overflow` covers the presentation split,
-arrow geometry and open overflow window. `-Geometry` probes the live primary
-taskbar through the production observer and fails unless both islands resolve.
+The arrow and cells partition the committed viewport into disjoint, left-closed/
+right-open screen-pixel intervals. A left arrow consumes its slot before the
+first cell; a right arrow follows the last main cell. Adjacent targets share
+one rounded boundary, and the outer intervals meet the native window edges.
+Right-edge geometry retains the right anchor through fractional-pixel rounding.
+Hover, tooltip placement and billboard anchors all read these same intervals;
+input dispatch does not compensate with its own offset or arrow-first priority.
+
+The view acknowledges a changed main-key/arrow presentation before its geometry
+is committed. On the right, measurement-only cells precede the planned main
+cells in the native strip and are clipped to the left, while the arrow remains
+at the right edge. The natural-measure panel aligns against the committed HWND
+viewport width, not XAML's potentially wider unconstrained arrange size. Cell
+controls stay keyed and mounted while crossing the main/overflow boundary.
+
+`tests/Verify-TrayLifecycle.ps1 -Overflow` covers both edges at 100%, 125%, 150%
+and 200% surface scales, with XAML layout rounding both enabled and disabled.
+Cases include surface/window scale differences, fractional cell widths,
+translated negative screen origins, every hit-test boundary pixel,
+and the open overflow window. It compares keyed XAML controls (including host
+margins) with committed screen rectangles and checks that measurement-only
+cells are clipped. It also exercises capacity/width changes, arrow-only and
+unaffordable-arrow geometry, recovery and stable mounts. `-Geometry` probes the
+live primary taskbar through the production observer and fails unless both
+islands resolve.
 Pure planner cases cover Normal fit, unknown Simple widths, sequential
 simplification, policy priority and eligibility, all-Simple overflow, the
 first-non-fit rule, stale-request recovery and the unaffordable-arrow fallback.

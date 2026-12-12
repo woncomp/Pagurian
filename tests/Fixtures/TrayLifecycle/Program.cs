@@ -70,7 +70,7 @@ public sealed class SizedProbeShell : Shell
 {
     public override void Startup()
     {
-        var width = InstanceId switch { "2001" => 50d, "2002" => 60d, "2003" => 70d, _ => 80d };
+        var width = InstanceId switch { "2001" => 50.25, "2002" => 60.5, "2003" => 70.75, _ => 80.25 };
         AddCell<ProbeCell>(new ProbeModel { Width = width });
     }
 }
@@ -82,8 +82,17 @@ sealed class OverflowHarness
     private TrayWindowSession _session = null!;
     private OverflowTraySession? _overflow;
     private TaskbarTrayPlacement.Surface _surface;
+    private TaskbarInterop.RECT _parentRect;
+    private SurfaceKey _surfaceKey;
     private nint _parentHwnd;
-    private int _phase, _ticks;
+    private readonly Queue<(TrayEdge Edge, double Scale, bool RoundLayout)> _cases = new(
+        from edge in new[] { TrayEdge.Left, TrayEdge.Right }
+        from scale in new[] { 1.0, 1.25, 1.5, 2.0 }
+        from roundLayout in new[] { true, false }
+        select (edge, scale, roundLayout));
+    private int _phase, _ticks, _completed;
+    private bool _roundLayout;
+    private double _oldWidth;
     private DateTime _deadline;
     private ThemeService _theme = new();
     private static TrayConfig.Entry Entry(string id) => new(typeof(SizedProbeShell).FullName!, id, null);
@@ -95,33 +104,68 @@ sealed class OverflowHarness
             TrayPresentationTests.Run();
             _parent = ReactorApp.OpenWindow(new WindowSpec
             {
-                Title = "Overflow isolated parent", Width = 800, Height = 48,
+                Title = "Overflow isolated parent", Width = 800, Height = 120,
                 ActivateOnOpen = false, Style = WindowStyle.None, NoActivate = true,
                 ShowInTaskbar = false, ShowInSwitcher = false,
                 StartPosition = WindowStartPosition.Manual, ManualPosition = (180, 180),
             }, () => new Background());
             _parent.Show();
             _parentHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_parent.NativeWindow);
-            TaskbarInterop.TryGetWindowRect(_parentHwnd, out var r);
-            var scale = r.Height / 48.0;
-            var island = r with { Left = r.Left + (int)(220 * scale) };
-            _surface = new(r, r, true, scale, TaskContentRect: island);
-            Console.WriteLine($"Overflow region: {r.Left},{r.Top},{r.Width},{r.Height}");
+            Require(TaskbarInterop.TryGetWindowRect(_parentHwnd, out _parentRect), "parent geometry unavailable");
             ModuleLoader.Catalog[typeof(SizedProbeShell).FullName!] = new ShellAttribute { ShellType = typeof(SizedProbeShell) };
-            TrayManager.ApplyConfig([new(TrayId.PrimaryLeft,
-                [Entry("2001"), Entry("2002"), Entry("2003"), Entry("2004")])]);
-            _session = new(() => _surface, () => _parentHwnd,
-                capture: _ => Task.FromResult<byte[]?>(Enumerable.Repeat((byte)24, r.Width * r.Height * 4).ToArray()),
-                log: Console.WriteLine, themeSink: _theme.Apply);
-            _session.Start();
             _timer = ReactorApp.UIDispatcher!.CreateTimer();
             _timer.Interval = TimeSpan.FromMilliseconds(50);
             _timer.Tick += (_, _) => Tick();
-            _deadline = DateTime.UtcNow.AddSeconds(8);
+            StartCase();
             _timer.Start();
         }
         catch (Exception ex) { Finish(ex); }
     }
+
+    private void StartCase()
+    {
+        var (edge, scale, roundLayout) = _cases.Dequeue();
+        _roundLayout = roundLayout;
+        _surfaceKey = new("overflow-fixture", edge);
+        var rect = _parentRect with { Bottom = _parentRect.Top + (int)(48 * scale) };
+        _surface = new(rect, _parentRect, true, scale, edge, rect.Right);
+        SetCapacity(360);
+        TrayManager.SetTopology([
+            new Pagurian.DisplayInfo(_surfaceKey.DisplayKey, "Overflow fixture", "\\\\.\\DISPLAY999",
+                0, _parentRect, _parentRect, true, _parentHwnd),
+        ]);
+        TrayManager.ApplyConfig([new(new TrayId(_surfaceKey.DisplayKey, edge),
+            [Entry("2001"), Entry("2002"), Entry("2003"), Entry("2004")])]);
+        _session = new(() => _surface, () => _parentHwnd,
+            capture: r => Task.FromResult<byte[]?>(Enumerable.Repeat((byte)24, r.Width * r.Height * 4).ToArray()),
+            log: Console.WriteLine, themeSink: _theme.Apply,
+            content: layout => new TaskbarTrayWindow(layout, _surfaceKey),
+            windowKey: WindowKey.Of($"overflow-fixture-{edge}-{scale}-{roundLayout}"));
+        _session.Start();
+        ((FrameworkElement)_session.Window!.NativeWindow.Content).UseLayoutRounding = roundLayout;
+        Next(0);
+    }
+
+    private void SetCapacity(double capacity)
+    {
+        var island = _surface.ContentRect;
+        if (_surface.Edge == TrayEdge.Left)
+            island.Left += (int)((capacity + 16) * _surface.Scale);
+        else
+            island.Right -= (int)((capacity + 16) * _surface.Scale);
+        _surface = _surface with { TaskContentRect = island };
+    }
+
+    private void Next(int phase)
+    {
+        _phase = phase;
+        _ticks = 0;
+        _deadline = DateTime.UtcNow.AddSeconds(8);
+    }
+
+    private bool Ready(bool overflow) => _ticks >= 2 &&
+        _session.State == TrayWindowSessionState.Visible &&
+        _session.Snapshot is { } snapshot && snapshot.Plan.Overflow == overflow;
 
     private void Tick()
     {
@@ -133,8 +177,15 @@ sealed class OverflowHarness
             switch (_phase)
             {
                 case 0:
-                    if (_session.State != TrayWindowSessionState.Visible) break;
+                    if (!Ready(false)) break;
+                    CheckGeometry();
+                    SetCapacity(204);
+                    Next(1);
+                    break;
+                case 1:
+                    if (!Ready(true)) break;
                     var snapshot = _session.Snapshot!;
+                    CheckGeometry();
                     Require(snapshot.Plan.Overflow && snapshot.OverflowArrowBoundsPx != null,
                         "narrow capacity did not enter overflow");
                     Require(snapshot.Cells.Select(cell => cell.Key).Count() == 2,
@@ -142,18 +193,25 @@ sealed class OverflowHarness
                     Require(snapshot.Plan.OverflowCells.Select(cell => cell.Key).Count() == 2,
                         "overflow set changed");
                     var arrow = snapshot.OverflowArrowBoundsPx!.Value;
+                    var arrowCenter = new TaskbarInterop.POINT
+                    {
+                        X = (arrow.Left + arrow.Right) / 2,
+                        Y = (arrow.Top + arrow.Bottom) / 2,
+                    };
+                    Require(!snapshot.Cells.Any(cell => cell.BoundsPx.Contains(arrowCenter)),
+                        "arrow center was picked as a shell cell");
                     Require(TaskbarInterop.TryGetMonitorWorkArea(arrow, out var workArea), "overflow work area unavailable");
                     Require(arrow.Right <= workArea.Right && arrow.Left >= workArea.Left, "arrow left system area");
                     _overflow = new OverflowTraySession(
                         () => _session.Snapshot?.OverflowArrowBoundsPx is { } current
-                            ? new OverflowAnchor(current, workArea, _surface.Scale, TrayEdge.Left)
+                            ? new OverflowAnchor(current, workArea, _surface.Scale, _surface.Edge)
                             : null,
                         () => _session.Snapshot?.Plan.OverflowCells ?? [],
-                        _theme, new SurfaceKey("overflow-fixture", TrayEdge.Left), Console.WriteLine);
+                        _theme, _surfaceKey, Console.WriteLine);
                     _overflow.Start();
-                    _phase = 1;
+                    Next(2);
                     break;
-                case 1:
+                case 2:
                     if (_overflow is not { State: OverflowTrayState.Visible } overflow) break;
                     var bounds = overflow.BoundsPx;
                     var expectedHeight = (int)Math.Round(TaskbarTrayWindow.WindowHeightDip * _surface.Scale);
@@ -165,11 +223,148 @@ sealed class OverflowHarness
                     Require(overflow.Snapshot.Cells.All(cell =>
                         cell.BoundsPx.Left >= bounds.X && cell.BoundsPx.Right <= bounds.X + bounds.Width),
                         "overflow cell rect escaped the window");
-                    Finish();
-                    return;
+                    _overflow.Close();
+                    _overflow = null;
+                    SetCapacity(360);
+                    Next(3);
+                    break;
+                case 3:
+                    if (!Ready(false)) break;
+                    CheckGeometry();
+                    var first = _session.Snapshot!.Cells[0];
+                    _oldWidth = first.WidthDip;
+                    var model = (ProbeModel)TrayManager.FindCell(first.Key)!.Props.Model!;
+                    model.Width += 9.25;
+                    model.Resize!(model.Width);
+                    Next(4);
+                    break;
+                case 4:
+                    if (!Ready(false) || _session.Snapshot!.Cells[0].WidthDip <= _oldWidth) break;
+                    CheckGeometry();
+                    SetCapacity(204);
+                    Next(5);
+                    break;
+                case 5:
+                    if (!Ready(true)) break;
+                    CheckGeometry();
+                    SetCapacity(32);
+                    Next(6);
+                    break;
+                case 6:
+                    if (!Ready(true) || !_session.Snapshot!.Cells.IsEmpty) break;
+                    Require(_session.Snapshot.OverflowArrowBoundsPx != null, "arrow-only geometry missing");
+                    CheckGeometry();
+                    SetCapacity(31);
+                    Next(7);
+                    break;
+                case 7:
+                    if (_session.Snapshot is not { Cells.IsEmpty: true, OverflowArrowBoundsPx: null }) break;
+                    Require(_session.State == TrayWindowSessionState.Preparing, "unaffordable arrow remained visible");
+                    SetCapacity(360);
+                    Next(8);
+                    break;
+                case 8:
+                    if (!Ready(false)) break;
+                    CheckGeometry();
+                    Require(_session.Layout.MountCount == 4 && _session.Layout.UnmountCount == 0,
+                        "presentation transitions remounted main cell controls");
+                    Console.WriteLine($"Overflow geometry passed: edge={_surface.Edge} scale={_surface.Scale} " +
+                        $"windowScale={_session.Snapshot!.WindowScale} roundLayout={_roundLayout}");
+                    _completed++;
+                    _session.Close();
+                    TrayManager.ShutdownAll();
+                    if (_cases.Count > 0) StartCase();
+                    else Finish();
+                    break;
             }
         }
         catch (Exception ex) { Finish(ex); }
+    }
+
+    private void CheckGeometry()
+    {
+        var snapshot = _session.Snapshot!;
+        CheckPartition(snapshot, _surface.Edge);
+        if (!_roundLayout && !snapshot.Cells.IsEmpty)
+            Require(snapshot.Cells.Any(cell => Math.Abs(cell.WidthDip - Math.Round(cell.WidthDip)) > .01),
+                "fractional DIP width coverage was rounded away");
+        Require(TaskbarInterop.TryGetWindowRect(_session.Hwnd, out var actual) && actual.Equals(snapshot.BoundsPx),
+            "snapshot/native geometry disagree");
+        var root = (UIElement)_session.Window!.NativeWindow.Content;
+        foreach (var cell in snapshot.Cells)
+        {
+            var control = _session.Layout.RefFor(cell.Key).Current!;
+            var (left, right) = Slot(control);
+            Require(Math.Abs(left - cell.BoundsPx.Left) <= 1.01 && Math.Abs(right - cell.BoundsPx.Right) <= 1.01,
+                $"rendered cell disagrees with snapshot edge={_surface.Edge} scale={_surface.Scale} key={cell.Key} " +
+                $"actual={left:F2}-{right:F2} snapshot={cell.BoundsPx.Left}-{cell.BoundsPx.Right}");
+        }
+        foreach (var cell in snapshot.Plan.OverflowCells)
+        {
+            var (left, right) = Slot(_session.Layout.RefFor(cell.Key).Current!);
+            Require(Math.Min(right, actual.Right) - Math.Max(left, actual.Left) <= 1.01,
+                "measurement-only cell remained visible in the main window");
+        }
+        if (snapshot.OverflowArrowBoundsPx is { } arrow)
+        {
+            var control = FindArrow(root) ?? throw new InvalidOperationException("rendered arrow missing");
+            var (left, right) = Slot(control);
+            Require(Math.Abs(left - arrow.Left) <= 1.01 && Math.Abs(right - arrow.Right) <= 1.01,
+                "rendered arrow disagrees with snapshot");
+        }
+        var shifted = _session.Layout.Measure(snapshot.Version, _surface with
+        {
+            ContentRect = Shift(_surface.ContentRect),
+            ParentRect = Shift(_surface.ParentRect),
+            TaskContentRect = Shift(_surface.TaskContentRect!.Value),
+            SystemAreaLeftPx = _surface.SystemAreaLeftPx - 4000,
+        }, snapshot.WindowScale) ?? throw new InvalidOperationException("negative-origin geometry unavailable");
+        CheckPartition(shifted, _surface.Edge);
+        for (int i = 0; i < snapshot.Cells.Length; i++)
+            Require(Math.Abs(shifted.Cells[i].BoundsPx.Left + 4000 - snapshot.Cells[i].BoundsPx.Left) <= 1 &&
+                Math.Abs(shifted.Cells[i].BoundsPx.Right + 4000 - snapshot.Cells[i].BoundsPx.Right) <= 1,
+                "negative origin changed cell placement");
+
+        (double Left, double Right) Slot(FrameworkElement control)
+        {
+            var margin = control.Margin;
+            var slot = control.TransformToVisual(root).TransformBounds(new Windows.Foundation.Rect(
+                -margin.Left, 0, control.ActualWidth + margin.Left + margin.Right, control.ActualHeight));
+            return (actual.Left + slot.Left * snapshot.WindowScale, actual.Left + slot.Right * snapshot.WindowScale);
+        }
+    }
+
+    private static TaskbarInterop.RECT Shift(TaskbarInterop.RECT rect) =>
+        rect with { Left = rect.Left - 4000, Right = rect.Right - 4000 };
+
+    private static FrameworkElement? FindArrow(DependencyObject root)
+    {
+        if (root is FrameworkElement element &&
+            Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(element) == "Show overflowed cells")
+            return element;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindArrow(VisualTreeHelper.GetChild(root, i)) is { } arrow) return arrow;
+        return null;
+    }
+
+    private static void CheckPartition(TrayLayoutSnapshot snapshot, TrayEdge edge)
+    {
+        Require(snapshot.Cells.Select(cell => cell.Key).SequenceEqual(snapshot.Plan.MainKeys),
+            "main cell key order disagrees with plan");
+        Require(snapshot.Cells.All(cell => cell.BoundsPx.Left >= snapshot.BoundsPx.Left &&
+            cell.BoundsPx.Right <= snapshot.BoundsPx.Right && cell.BoundsPx.Width > 0),
+            "cell hit target escaped the viewport");
+        if (snapshot.OverflowArrowBoundsPx is { } arrow)
+            Require(snapshot.Plan.HasArrow && arrow.Width > 0 &&
+                (edge == TrayEdge.Left ? arrow.Left == snapshot.BoundsPx.Left : arrow.Right == snapshot.BoundsPx.Right),
+                "arrow lost its anchored edge");
+        for (int x = snapshot.BoundsPx.Left; x < snapshot.BoundsPx.Right; x++)
+        {
+            var point = new TaskbarInterop.POINT { X = x, Y = (snapshot.BoundsPx.Top + snapshot.BoundsPx.Bottom) / 2 };
+            int hits = snapshot.Cells.Count(cell => cell.BoundsPx.Contains(point)) +
+                (snapshot.OverflowArrowBoundsPx is { } bounds && bounds.Contains(point) ? 1 : 0);
+            Require(hits == 1, $"pixel {x} has {hits} hit targets (expected one)");
+        }
     }
 
     private void Finish(Exception? error = null)
@@ -180,7 +375,7 @@ sealed class OverflowHarness
         _parent?.Close();
         TrayManager.ShutdownAll();
         if (error != null) Console.Error.WriteLine(error);
-        else Console.WriteLine("Tray lifecycle passed: overflow presentation geometry and session.");
+        else Console.WriteLine($"Tray lifecycle passed: overflow presentation geometry and session ({_completed} edge/DPI cases).");
         Environment.Exit(error == null ? 0 : 1);
     }
     private static void Require(bool condition, string message)
