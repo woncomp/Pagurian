@@ -235,9 +235,11 @@ Three independent sources now describe a positively identified App root:
    `.copilot\run\single-instance.owner` PID hint, validates the live
    `github.exe` full path, GitHub company metadata and creation time, and keeps
    process handles for actual exit observations. Session `inuse.<pid>.lock`
-   timestamps must postdate a live `copilot.exe` instance whose ancestry leads
-   to that exact App process instance. Ancestor creation times reject PID
-   reuse. SDK survival, session detach, missing hints and access denial are
+   timestamps must postdate a live `copilot.exe` or native `copilot-runtime.exe`
+   instance whose ancestry leads to that exact App process instance. Both
+   runtime hosts use the same validation; the native host must not leave
+   hook-visible cells unbound and immune to App exit. Ancestor creation times
+   reject PID reuse. SDK survival, session detach, missing hints and access denial are
    not archive/exit evidence. No credential files are read.
 
 `CopilotAppLifecycleReader` runs inside the existing resolver worker. Each
@@ -460,7 +462,10 @@ injects fake process handles and creates local disposable databases under
 `artifacts`. It covers direct/alias/standalone archive, WAL visibility and
 concurrent writer transactions, bounded exclusive-lock waits, missing/schema-
 changed databases, stale locks, PID reuse, ancestry and permission failures,
-bounded old-metadata discovery, and no-hook archive/exit. `-BundlePath` also opens
+bounded old-metadata discovery, and no-hook archive/exit. Both CLI and native
+runtime hosts are tested through the process reader, resolver and reducer:
+turn completion and SDK exit retain cells, but owning App exit removes them
+even after the owner hint disappears. `-BundlePath` also opens
 its fixture WAL database through SQLite loaded by the production private
 `ModuleLoadContext`, exercising deployed managed **and native** resolution.
 The pure fixture covers deferred completion, blockers, archive/reload fences,

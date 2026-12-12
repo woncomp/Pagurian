@@ -120,6 +120,15 @@ try
     Check(app is not null, "Owner requires verified executable and company");
     Check(processes.IsLoaded(20, epoch.AddSeconds(2), app!), "Verified SDK ancestry loads session");
     Check(!processes.IsLoaded(20, epoch, app!), "Stale lock predating SDK instance rejected");
+    sdkProcess.Executable = @"C:\fixture\copilot-runtime.exe";
+    Check(processes.IsLoaded(20, epoch.AddSeconds(2), app!), "Native runtime ancestry loads session");
+    Check(!processes.IsLoaded(20, epoch, app!), "Native runtime rejects stale lock");
+    sdkProcess.Parent = 999;
+    Check(!processes.IsLoaded(20, epoch.AddSeconds(2), app!), "Native runtime requires verified App ancestry");
+    sdkProcess.Parent = 10;
+    sdkProcess.Executable = @"C:\fixture\unrelated.exe";
+    Check(!processes.IsLoaded(20, epoch.AddSeconds(2), app!), "Unrelated App child cannot load a session");
+    sdkProcess.Executable = @"C:\fixture\copilot.exe";
     sdkProcess.Parent = 999;
     Check(!processes.IsLoaded(20, epoch.AddSeconds(2), app!), "Unverified ancestry rejected");
     sdkProcess.Parent = 10;
@@ -147,6 +156,51 @@ try
     handles[10].Executable = @"C:\fixture\github.exe";
     handles[10].Publisher = "Other";
     Check(processes.ReadOwner(ownerFile) is null, "Publisher mismatch rejected");
+
+    foreach (var executable in new[] { "copilot.exe", "copilot-runtime.exe" })
+    {
+        var runtimeRoot = Path.Combine(root, executable);
+        var runtimeStateDirectory = Path.Combine(runtimeRoot, "session-state");
+        var runtimeOwnerFile = Path.Combine(runtimeRoot, "run", "single-instance.owner");
+        Directory.CreateDirectory(Path.GetDirectoryName(runtimeOwnerFile)!);
+        File.WriteAllText(runtimeOwnerFile, "30");
+        var runtimeApp = new FakeProcess(30, epoch, @"C:\fixture\github.exe", 0);
+        var runtimeSdk = new FakeProcess(40, epoch.AddSeconds(1), Path.Combine(@"C:\fixture", executable), 30);
+        using var runtimeProcesses = new CopilotAppProcesses(open: pid => pid switch
+        {
+            30 => runtimeApp, 40 => runtimeSdk, _ => throw new ArgumentException("fixture missing process"),
+        });
+        foreach (var id in new[] { "runtime-root", "runtime-shared" })
+        {
+            Sql($"INSERT OR IGNORE INTO sessions VALUES('{id}','chat',NULL,0);");
+            var directory = Path.Combine(runtimeStateDirectory, id);
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "workspace.yaml"),
+                $"client_name: github/autopilot\nname: {id}\n");
+            var runtimeLock = Path.Combine(directory, "inuse.40.lock");
+            File.WriteAllText(runtimeLock, "");
+            File.SetLastWriteTimeUtc(runtimeLock, epoch.AddSeconds(2).UtcDateTime);
+        }
+        using var runtimeLifecycle = new CopilotAppLifecycleReader(runtimeStateDirectory, reader, runtimeProcesses);
+        using var runtimeResolver = new CopilotSessionIdentityResolver(runtimeStateDirectory, appLifecycle: runtimeLifecycle);
+        var runtimeState = new CopilotSessionState();
+        foreach (var id in new[] { "runtime-root", "runtime-shared" })
+        {
+            runtimeResolver.Observe(id);
+            runtimeState.Handle(new("sessionStart", id, epoch.AddSeconds(3), ""));
+        }
+        runtimeState.Resolve(runtimeResolver.Scan(), runtimeResolver.LifecycleSnapshot);
+        foreach (var id in new[] { "runtime-root", "runtime-shared" })
+            runtimeState.Handle(new("sessionEnd", id, epoch.AddSeconds(4), "", Reason: "complete"));
+        Check(runtimeState.Sessions.Count == 2, $"{executable}: turn completion retains App cells");
+        runtimeSdk.Exited = true;
+        runtimeState.Resolve(runtimeResolver.Scan(), runtimeResolver.LifecycleSnapshot);
+        Check(runtimeState.Sessions.Count == 2, $"{executable}: SDK exit alone retains App cells");
+        File.Delete(runtimeOwnerFile);
+        runtimeApp.Exited = true;
+        runtimeState.Resolve(runtimeResolver.Scan(), runtimeResolver.LifecycleSnapshot);
+        Check(runtimeState.Sessions.Count == 0, $"{executable}: verified App exit clears completed cells without hooks or owner hint");
+    }
 
     // Full resolver adapter path: injected data directory + fake processes.
     var stateDirectory = Path.Combine(root, "session-state");

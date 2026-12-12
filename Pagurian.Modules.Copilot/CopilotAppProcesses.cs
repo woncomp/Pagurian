@@ -79,8 +79,10 @@ internal sealed class CopilotAppProcesses : ICopilotAppProcesses
             if (!_apps.TryGetValue(app.Key, out var owner) || owner.Process.HasExited) return false;
             using var sdk = _open(sdkPid);
             var path = sdk.Path;
+            var executable = System.IO.Path.GetFileName(path);
             if (path is null || !System.IO.Path.IsPathFullyQualified(path) ||
-                !System.IO.Path.GetFileName(path).Equals("copilot.exe", StringComparison.OrdinalIgnoreCase) ||
+                !(string.Equals(executable, "copilot.exe", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(executable, "copilot-runtime.exe", StringComparison.OrdinalIgnoreCase)) ||
                 sdk.StartedAt > lockWrittenAt || sdk.HasExited)
                 return false;
             DateTimeOffset childStart = sdk.StartedAt;
