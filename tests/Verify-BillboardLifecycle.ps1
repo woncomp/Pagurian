@@ -4,8 +4,7 @@ param(
     [ValidateSet("x64")]
     [string]$Platform = "x64",
     [switch]$BuildOnly,
-    [switch]$Capture,
-    [string]$CompassAssembly
+    [switch]$Capture
 )
 $ErrorActionPreference = "Stop"
 $fixtureDirectory = Join-Path $PSScriptRoot "Fixtures\BillboardLifecycle"
@@ -20,10 +19,6 @@ $stderr = Join-Path $output "smoke.stderr.log"
 $runOptions = @{}
 $fixtureArguments = @()
 if ($Capture) { $fixtureArguments += '--capture' }
-if ($CompassAssembly) {
-    $resolvedCompass = (Resolve-Path -LiteralPath $CompassAssembly).Path
-    $fixtureArguments += '--compass', ('"' + $resolvedCompass + '"')
-}
 if ($fixtureArguments.Count) { $runOptions.ArgumentList = $fixtureArguments }
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $output "BillboardLifecycle.exe"

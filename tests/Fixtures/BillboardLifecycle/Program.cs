@@ -82,10 +82,6 @@ sealed class Harness
     private RectInt32 _fixedBounds;
     private bool _cancelOnPreparingFrame;
     private int _preparingFrameChecks;
-    private object? _compassOverview;
-    private Type? _compassModelType;
-    private Billboard? _compassDetail;
-    private string? _compassAssembly;
 
     public void Run()
     {
@@ -94,8 +90,6 @@ sealed class Harness
             _work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
             var arguments = Environment.GetCommandLineArgs();
             bool capture = arguments.Contains("--capture");
-            int compassIndex = Array.IndexOf(arguments, "--compass");
-            if (compassIndex >= 0) _compassAssembly = arguments[compassIndex + 1];
             _lifetime = ReactorApp.OpenWindow(new WindowSpec
             {
                 Title = "Billboard test lifetime", Width = capture ? 600 : 1, Height = capture ? 700 : 1,
@@ -198,43 +192,6 @@ sealed class Harness
             Step(800, () => { CheckVisible(_current!, null); Dismiss(_current!);
                 _current = OpenProduction(new Pagurian.Modules.Metrics.MemShell(), "MemBillboard"); });
             Step(800, () => { CheckVisible(_current!, null); Dismiss(_current!); });
-            if (_compassAssembly is not null)
-            {
-                Step(1, OpenCompass);
-                Step(800, () =>
-                {
-                    CheckVisible(_current!, Math.Min(520, 600 / _current!.Session.Window!.DipScale));
-                    _fixedBounds = _current.Session.BoundsPx;
-                    InvokeButton(button => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(button).StartsWith("查看 Build"));
-                });
-                Step(200, () =>
-                {
-                    Require(_current!.Session.BoundsPx.Equals(_fixedBounds), "Compass navigation resized window");
-                    Require(Buttons(_current.Session.Window!.NativeWindow.Content).Any(button =>
-                        button.Content?.ToString()?.Contains("返回 build 列表") == true), "Compass detail navigation failed");
-                    InvokeButton(button => button.Content?.ToString()?.Contains("返回 build 列表") == true);
-                });
-                Step(200, () =>
-                {
-                    Require(_current!.Session.BoundsPx.Equals(_fixedBounds), "Compass Back resized window");
-                    _compassOverview!.GetType().GetMethod("UpdateBuilds")!.Invoke(_compassOverview,
-                        [Array.CreateInstance(_compassModelType!, 0)]);
-                });
-                Step(200, () =>
-                {
-                    Require(_current!.Session.BoundsPx.Equals(_fixedBounds), "empty Compass list resized window");
-                    Dismiss(_current);
-                    var theme = new FakeTheme();
-                    Bind(_compassDetail!, new TestShell(), theme);
-                    _current = Open(100, maxHeightPx: 220, realContent: _compassDetail, theme: theme);
-                });
-                Step(800, () =>
-                {
-                    CheckVisible(_current!, null);
-                    Require(_current!.Session.BoundsPx.Height <= 220, "Compass detail exceeded monitor constraint");
-                    Dismiss(_current);
-                });
-            }
             Step(1, Finish);
             _timer = ReactorApp.UIDispatcher!.CreateTimer();
             _timer.IsRepeating = false;
@@ -332,43 +289,6 @@ sealed class Harness
             .SetValue(billboard, cell);
     }
 
-    private void OpenCompass()
-    {
-        var assembly = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(_compassAssembly!));
-        Type Type(string name) => assembly.GetType("Pagurian.Modules.Compass." + name)!;
-        using var json = System.Text.Json.JsonDocument.Parse("""
-            { "id": 42, "status": "In Progress", "changelist": 123,
-              "description": "Isolated billboard fixture", "tasks": [] }
-            """);
-        var snapshot = Type("CompassBuild").GetMethod("FromDetails")!.Invoke(null, [json.RootElement]);
-        _compassModelType = Type("CompassBuildModel");
-        var model = Activator.CreateInstance(_compassModelType, snapshot)!;
-        _compassOverview = Activator.CreateInstance(Type("CompassOverviewModel"), nonPublic: true)!;
-        var models = Array.CreateInstance(_compassModelType, 1);
-        models.SetValue(model, 0);
-        _compassOverview.GetType().GetMethod("UpdateBuilds")!.Invoke(_compassOverview, [models]);
-        var overview = (Billboard)Activator.CreateInstance(Type("CompassOverviewBillboard"), _compassOverview, (Action<int>)(_ => { }))!;
-        _compassDetail = (Billboard)Activator.CreateInstance(Type("CompassBuildBillboard"), model, (Action)(() => { }))!;
-        var theme = new FakeTheme();
-        Bind(overview, new TestShell(), theme);
-        _current = Open(100, realContent: overview, theme: theme);
-    }
-
-    private static IEnumerable<Microsoft.UI.Xaml.Controls.Button> Buttons(DependencyObject element)
-    {
-        if (element is Microsoft.UI.Xaml.Controls.Button button) yield return button;
-        for (int i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(element); i++)
-            foreach (var child in Buttons(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(element, i))) yield return child;
-    }
-
-    private void InvokeButton(Func<Microsoft.UI.Xaml.Controls.Button, bool> predicate)
-    {
-        var button = Buttons(_current!.Session.Window!.NativeWindow.Content).First(predicate);
-        var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(button);
-        ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(
-            Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
-    }
-
     private static void SeedMetrics()
     {
         // Seed immutable data in the isolated process. No samplers, module
@@ -458,7 +378,7 @@ sealed class Harness
         _finished = true;
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= CheckPreparingFrame;
         _timer.Stop();
-        Console.WriteLine($"Billboard lifecycle passed: {_checks} assertions; fit, scrolling, theme, cancellation, timeout, rapid switching, hidden teardown, real WorldClock/CPU/Memory components; Compass={_compassAssembly is not null}.");
+        Console.WriteLine($"Billboard lifecycle passed: {_checks} assertions; fit, scrolling, theme, cancellation, timeout, rapid switching, hidden teardown, real WorldClock/CPU/Memory components.");
         ReactorApp.Exit(0);
         Environment.Exit(0);
     }

@@ -445,7 +445,7 @@ public sealed class MyShell : Shell
   `hook-events-YYYYMMDD-HHmmss-fff.log` per bridge process. Concurrent
   processes choose another timestamp rather than overwrite; creating a new
   run file removes only matching files whose filesystem creation date is
-  before today. This is separate from the daily `pagurian-*.log`, Compass logs, hook
+  before today. This is separate from the daily `pagurian-*.log`, hook
   installation, and Copilot session files, and remains best-effort.
 - **Copilot session identity and names**: `CopilotSessionIdentityResolver`
   reads `%USERPROFILE%\.copilot\session-state\{id}\workspace.yaml` off the UI

@@ -68,9 +68,7 @@ the foreground at close (Esc, toggle-off), focus returns to the window that
 held it before reveal; after an outside click the click's target already owns
 focus and is left alone.
 
-No SDK signatures or dependency versions change. Compass now derives its
-520-DIP page height directly from the host's monitor limit, without writing
-transient XamlRoot height back into state.
+No SDK signatures or dependency versions change.
 
 ## Verification
 
@@ -88,15 +86,9 @@ hidden teardown, and real Hello/CPU/Memory components with seeded metric data.
 Placement arithmetic covers 100%, 150%, and 200% scales, negative coordinates,
 work-area clamping, and top/bottom anchors.
 
-With a built Compass module, include its real views and list/detail navigation:
-
-```powershell
-.\tests\Verify-BillboardLifecycle.ps1 -CompassAssembly '<absolute path to Pagurian.Modules.Compass.dll>'
-```
-
 `-Capture` puts a controlled dark window behind the fixture for frame recording;
 `-BuildOnly` skips UI execution. No fixture starts the tray, loads user settings,
-contacts Compass, or writes the user log. For visual acceptance, record repeated
+or writes the user log. For visual acceptance, record repeated
 open/close/switch operations and inspect opening and dismissal frames. Repeat
 on physical mixed-DPI monitors and in high contrast; arithmetic checks cannot
 establish those compositor behaviors.
