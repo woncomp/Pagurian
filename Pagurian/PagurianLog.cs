@@ -21,6 +21,8 @@ static class PagurianLog
 
     public static void Host(string message) => Write("host", "INFO", message);
 
+    public static void HostWarn(string message) => Write("host", "WARN", message);
+
     public static void HostError(string message, Exception? ex = null) =>
         Write("host", "ERROR", ex == null ? message : $"{message}: {ex}");
 

@@ -311,6 +311,18 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
   `TrayWindowSession.OnFallback` after a display change). Failures are logged
   with their stack, throttled per call site, and the surface keeps its
   previous brush.
+- `CrashDiagnostics.cs` — forensics for crashes no managed handler sees (see
+  `CallbackGuard.cs`). It writes `running.state` next to the log; a start that
+  finds it left over logs `previous run ... did not shut down cleanly` plus the
+  WER dump path, and `FirstChanceException` logs each distinct (type, HRESULT,
+  Pagurian call site) once per 10 minutes, written synchronously. WER
+  LocalDumps (machine-wide `HKLM\...\LocalDumps`) holds the dump
+  (`<image>.<pid>.dmp`); read it with `dotnet-dump analyze` (`clrstack -all`)
+  or parse the minidump exception stream — for `0xC000027B`,
+  `ExceptionInformation[0]` points at the stowed exception (`ResultCode` is the
+  HRESULT; `E_UNEXPECTED` raised at `combase+0xC4063` on 10.0.26100.9711).
+  Dumps have no managed heap unless `DumpType`/`CustomDumpFlags` include
+  private memory.
 - `ShellNavigationDiagnostics.cs` — passive Shell configuration navigation
   probes on the existing host/page controls (no wrappers or Composition access).
   The unified log's `shell-navigation` tag correlates session, PID, event sequence,

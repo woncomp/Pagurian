@@ -41,6 +41,7 @@ ReactorApp.Run(_ =>
     ReactorApp.ShutdownPolicy = ShutdownPolicy.Explicit;
 
     PagurianLog.Initialize();
+    CrashDiagnostics.Initialize();
 
     // Last-resort crash logging: XAML fail-fasts normally leave no trace in
     // the console or WER, so log before the process goes down.
