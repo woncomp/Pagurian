@@ -47,14 +47,14 @@ public sealed class ProbeShell : Shell
     internal void Add() => Handle = AddCell(new ProbeCell(new ProbeModel()));
     internal void Remove() { if (Handle != null) RemoveCell(Handle); }
 }
-public sealed class ProbeCell : ShellCell
+public sealed class ProbeCell : ShellFace
 {
     internal ProbeCell(ProbeModel model) => Model = model;
     internal ProbeModel Model { get; }
     public override string? GetTooltip() => "Fixture session\nProject: isolated\nStatus: Done\nWorking directory";
     public override Element CreateComponent() => View<ProbeCellView>();
 }
-public sealed class ProbeCellView : ShellCellView<ProbeCell>
+public sealed class ProbeCellView : ShellFaceView<ProbeCell>
 {
     private static readonly SolidColorBrush Fill = new(Microsoft.UI.Colors.Teal);
     public override Element Render()
@@ -303,7 +303,7 @@ sealed class OverflowHarness
         catch (Exception ex) { Finish(ex); }
     }
 
-    private void OpenTooltip(FrameworkElement wrapper, ShellCell cell)
+    private void OpenTooltip(FrameworkElement wrapper, ShellFace cell)
     {
         _tooltipForeground = GetForegroundWindow();
         var origin = wrapper.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point());

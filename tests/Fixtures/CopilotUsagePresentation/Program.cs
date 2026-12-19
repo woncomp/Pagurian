@@ -68,7 +68,7 @@ sealed class FixtureTheme : IThemeService
 }
 sealed class FixtureShell : Shell
 {
-    internal T Register<T>(T cell) where T : ShellCell => AddCell(cell);
+    internal T Register<T>(T cell) where T : ShellFace => AddCell(cell);
 }
 
 sealed class DraftHost : Component

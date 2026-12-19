@@ -12,12 +12,12 @@ namespace Pagurian;
 class OverflowTrayWindow : Component
 {
     private readonly SurfaceKey _surface;
-    private readonly Func<IReadOnlyList<Pagurian.Sdk.ShellCell>> _getCells;
+    private readonly Func<IReadOnlyList<Pagurian.Sdk.ShellFace>> _getCells;
     private readonly OverflowTrayLayout _layout;
     private readonly ElementRef _scroll = new();
 
     internal OverflowTrayWindow(OverflowTrayLayout layout, SurfaceKey surface,
-        Func<IReadOnlyList<Pagurian.Sdk.ShellCell>> getCells)
+        Func<IReadOnlyList<Pagurian.Sdk.ShellFace>> getCells)
     {
         _layout = layout;
         _surface = surface;

@@ -13,7 +13,7 @@ namespace Pagurian.Modules.Hello;
 // clock used to show survives in the hover tooltip and the billboard. The time
 // line carries the measured worst-case width (anti-jitter, metrics-style) and
 // the label line is capped so long labels can't grow the cell.
-sealed class WorldClockCell : ShellCell
+sealed class WorldClockCell : ShellFace
 {
     public override Element CreateComponent() => View<WorldClockCellView>();
 
@@ -30,7 +30,7 @@ sealed class WorldClockCell : ShellCell
     protected override Billboard? CreateBillboard() => new WorldClockBillboard();
 }
 
-class WorldClockCellView : ShellCellView<WorldClockCell>
+class WorldClockCellView : ShellFaceView<WorldClockCell>
 {
     private const double FontSizeDip = 12;
     private const double PaddingXDip = 10;

@@ -28,7 +28,7 @@ static class TraySurfaceController
     private static TraySurface? _overflowSurface;
     private static TaskbarInterop.RECT? _overflowArrowRect;
     private static BillboardAnchor? _billboardCachedAnchor;
-    private static (ShellCell Cell, TraySurface Surface, BillboardAnchor? Anchor)? _clickContext;
+    private static (ShellFace Cell, TraySurface Surface, BillboardAnchor? Anchor)? _clickContext;
     private static bool _pressed, _wasLeftButtonDown, _wasEscapeDown, _reconcileQueued;
     private static DateTime _nextTopologyCheck;
 
@@ -388,13 +388,13 @@ static class TraySurfaceController
 
     private static void HideTooltip() => _tooltip.Hide();
 
-    internal static void HideBillboard(ShellCell cell)
+    internal static void HideBillboard(ShellFace cell)
     {
         if (_billboardOwnerKey == cell.Key)
             CloseBillboard();
     }
 
-    internal static void ToggleBillboard(ShellCell cell)
+    internal static void ToggleBillboard(ShellFace cell)
     {
         if (_billboardSession is { State: not BillboardSessionState.Closed } &&
             _billboardOwnerKey == cell.Key)
@@ -405,7 +405,7 @@ static class TraySurfaceController
         ShowBillboard(cell);
     }
 
-    internal static void ShowBillboard(ShellCell cell)
+    internal static void ShowBillboard(ShellFace cell)
     {
         if (!cell.Owner.Cells.Contains(cell) ||
             !ReferenceEquals(TrayManager.FindCell(cell.Key), cell))

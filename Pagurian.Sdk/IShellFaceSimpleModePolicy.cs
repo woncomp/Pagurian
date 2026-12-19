@@ -1,6 +1,6 @@
 namespace Pagurian.Sdk;
 
-// Optional companion to IShellCellSimpleMode for cells that can be Simple
+// Optional companion to IShellFaceSimpleMode for cells that can be Simple
 // only in some states, or that want the host to prefer particular cells inside
 // one Shell. Implement it on the same cell that implements simple mode.
 //
@@ -10,7 +10,7 @@ namespace Pagurian.Sdk;
 // Shell only; smaller values are simplified first and equal values keep the
 // tray's anchored cell order. Shell order, visual order and overflow order are
 // unchanged. Both properties are synchronous observations of live cell state.
-public interface IShellCellSimpleModePolicy
+public interface IShellFaceSimpleModePolicy
 {
     bool CanUseSimpleMode { get; }
 

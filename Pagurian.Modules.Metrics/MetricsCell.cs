@@ -10,7 +10,7 @@ namespace Pagurian.Modules.Metrics;
 // CPU/memory tray cell: a thin gauge across the top, then two centered lines
 // (percent over label) — about as tall as the clock's two lines. The model is
 // the SystemMetricKind; the cell works standalone for either kind.
-abstract class MetricsCell(SystemMetricKind kind) : ShellCell
+abstract class MetricsCell(SystemMetricKind kind) : ShellFace
 {
     public SystemMetricKind Kind { get; } = kind;
 
@@ -27,7 +27,7 @@ sealed class MemMetricsCell() : MetricsCell(SystemMetricKind.Memory)
     protected override Billboard? CreateBillboard() => new MemBillboard();
 }
 
-class MetricsCellView : ShellCellView<MetricsCell>
+class MetricsCellView : ShellFaceView<MetricsCell>
 {
     private const double FontSizeDip = 12;
     private const double PaddingXDip = 6;

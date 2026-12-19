@@ -23,7 +23,7 @@ static class HostSettings
 }
 static class TraySurfaceController
 {
-    internal static void ShowBillboard(ShellCell cell) { }
-    internal static void HideBillboard(ShellCell cell) { }
-    internal static void ToggleBillboard(ShellCell cell) { }
+    internal static void ShowBillboard(ShellFace cell) { }
+    internal static void HideBillboard(ShellFace cell) { }
+    internal static void ToggleBillboard(ShellFace cell) { }
 }

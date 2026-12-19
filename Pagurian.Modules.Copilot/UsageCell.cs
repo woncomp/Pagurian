@@ -11,7 +11,7 @@ using static Microsoft.UI.Reactor.Factories;
 
 namespace Pagurian.Modules.Copilot;
 
-sealed class UsageCell(CopilotUsageModel model) : ShellCell
+sealed class UsageCell(CopilotUsageModel model) : ShellFace
 {
     public CopilotUsageModel Model { get; } = model;
 
@@ -22,7 +22,7 @@ sealed class UsageCell(CopilotUsageModel model) : ShellCell
     protected override Billboard? CreateBillboard() => new UsageBillboard(Model);
 }
 
-class UsageCellView : ShellCellView<UsageCell>
+class UsageCellView : ShellFaceView<UsageCell>
 {
     public override Element Render()
     {

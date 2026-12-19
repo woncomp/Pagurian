@@ -3,7 +3,7 @@ using Microsoft.UI.Reactor.Core;
 namespace Pagurian.Sdk;
 
 // Persistent identity and behavior, independent of Reactor-owned view instances.
-public abstract class ShellCell
+public abstract class ShellFace
 {
     private Shell? _owner;
 
@@ -45,7 +45,7 @@ public abstract class ShellCell
     protected void ToggleBillboard() => Owner.Channel?.ToggleBillboard(this);
 }
 
-public abstract class ShellCellView<TCell> : Component<TCell> where TCell : ShellCell
+public abstract class ShellFaceView<TCell> : Component<TCell> where TCell : ShellFace
 {
     protected TCell Cell => Props;
 

@@ -30,7 +30,7 @@ internal sealed class ShellTray
 
     internal IReadOnlyList<Shell> Shells => _shells;
 
-    internal IReadOnlyList<ShellCell> Cells { get; private set; } = [];
+    internal IReadOnlyList<ShellFace> Cells { get; private set; } = [];
 
     internal event Action? CellsChanged;
 
@@ -190,8 +190,8 @@ internal sealed class ShellTray
     private sealed class Channel(ShellTray tray) : IShellHostChannel
     {
         public void NotifyCellsChanged() => tray.NotifyCellsChanged();
-        public void ShowBillboard(ShellCell cell) => TraySurfaceController.ShowBillboard(cell);
-        public void HideBillboard(ShellCell cell) => TraySurfaceController.HideBillboard(cell);
-        public void ToggleBillboard(ShellCell cell) => TraySurfaceController.ToggleBillboard(cell);
+        public void ShowBillboard(ShellFace cell) => TraySurfaceController.ShowBillboard(cell);
+        public void HideBillboard(ShellFace cell) => TraySurfaceController.HideBillboard(cell);
+        public void ToggleBillboard(ShellFace cell) => TraySurfaceController.ToggleBillboard(cell);
     }
 }

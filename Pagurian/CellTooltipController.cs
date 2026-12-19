@@ -22,7 +22,7 @@ internal sealed class CellTooltipController
         MaxWidth = 320,
         IsHitTestVisible = false,
     };
-    private ShellCell? _cell;
+    private ShellFace? _cell;
     private FrameworkElement? _wrapper, _target;
     private int _ticks;
     private bool _failed;
@@ -36,7 +36,7 @@ internal sealed class CellTooltipController
     }
 
     internal static (FrameworkElement Target, string Text)? Resolve(
-        ShellCell cell, FrameworkElement wrapper, Point cursorInRoot)
+        ShellFace cell, FrameworkElement wrapper, Point cursorInRoot)
     {
         (FrameworkElement Target, string Text)? region = null;
         foreach (var hit in VisualTreeHelper.FindElementsInHostCoordinates(cursorInRoot, wrapper, true))
@@ -62,7 +62,7 @@ internal sealed class CellTooltipController
         return false;
     }
 
-    internal void Update(ShellCell? cell, FrameworkElement? wrapper, Point cursorInRoot,
+    internal void Update(ShellFace? cell, FrameworkElement? wrapper, Point cursorInRoot,
         bool dark, bool suppressed, Action<Exception> onError)
     {
         if (suppressed || cell == null || wrapper is not { IsLoaded: true, XamlRoot: not null })

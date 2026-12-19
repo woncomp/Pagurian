@@ -7,7 +7,7 @@ namespace Pagurian.Modules.Copilot;
 // between tracker consumers while this cell allows one shell to rerender
 // without changing another shell's presentation. Simple mode is part of that
 // presentation; the shared session only contributes status/inactivity evidence.
-abstract class SessionCell(CopilotSession session, Action? dismiss) : ShellCell
+abstract class SessionCell(CopilotSession session, Action? dismiss) : ShellFace
 {
     public CopilotSession Session { get; } = session;
 
@@ -32,7 +32,7 @@ sealed class CopilotSdkSessionCell(CopilotSession session, Action? dismiss = nul
     }
 }
 
-sealed class CopilotSessionCell : SessionCell, IShellCellSimpleMode, IShellCellSimpleModePolicy
+sealed class CopilotSessionCell : SessionCell, IShellFaceSimpleMode, IShellFaceSimpleModePolicy
 {
     private bool _simple;
     private CopilotSessionIconSize _iconSize;

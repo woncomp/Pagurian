@@ -283,7 +283,7 @@ sealed class Harness
     {
         typeof(Shell).GetProperty(nameof(Shell.Theme))!.SetValue(shell, theme);
         var cell = new TestCell();
-        typeof(ShellCell).GetMethod("Bind", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+        typeof(ShellFace).GetMethod("Bind", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .Invoke(cell, [shell]);
         typeof(Billboard).GetProperty("OwnerCell")!
             .SetValue(billboard, cell);
@@ -394,7 +394,7 @@ sealed class EmptyContent : Component
         .Background(Microsoft.UI.Reactor.Core.Theme.Ref("SolidBackgroundFillColorBaseBrush"));
 }
 
-sealed class TestCell : ShellCell
+sealed class TestCell : ShellFace
 {
     public override Element CreateComponent() => Border(null);
 }

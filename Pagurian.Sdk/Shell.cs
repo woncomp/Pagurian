@@ -3,13 +3,13 @@ using System.Text.Json;
 namespace Pagurian.Sdk;
 
 // A configured shell instance: the unit the tray directly manages, the target
-// of "Pagurian.exe post {id}" messages, and the container of ShellCells.
+// of "Pagurian.exe post {id}" messages, and the container of ShellFaces.
 // Shells are plain objects (not Reactor components); rendering happens in the
 // cells. A shell with zero cells occupies no tray space — dynamic shells
 // (e.g. Copilot) stay empty until events arrive and then AddCell/RemoveCell.
 public abstract class Shell
 {
-    private readonly List<ShellCell> _cells = new();
+    private readonly List<ShellFace> _cells = new();
 
     // Persistent 4-digit id from config.json, injected by the host before
     // Startup. This is the id `post` addresses.
@@ -25,7 +25,7 @@ public abstract class Shell
 
     internal IShellHostChannel? Channel { get; set; }
 
-    internal IReadOnlyList<ShellCell> Cells => _cells;
+    internal IReadOnlyList<ShellFace> Cells => _cells;
 
     // Called after the host has injected InstanceId/Settings/Theme/Log.
     // Bring heavy resources online here (samplers, hook files, listeners).
@@ -44,7 +44,7 @@ public abstract class Shell
     // Startup and do not trigger this callback.
     public virtual void OnSettingsChanged() { }
 
-    protected TCell AddCell<TCell>(TCell cell) where TCell : ShellCell
+    protected TCell AddCell<TCell>(TCell cell) where TCell : ShellFace
     {
         ArgumentNullException.ThrowIfNull(cell);
         cell.Bind(this);
@@ -53,7 +53,7 @@ public abstract class Shell
         return cell;
     }
 
-    protected void RemoveCell(ShellCell cell)
+    protected void RemoveCell(ShellFace cell)
     {
         if (_cells.Remove(cell))
         {

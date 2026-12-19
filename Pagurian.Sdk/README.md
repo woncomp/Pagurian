@@ -18,11 +18,11 @@ project and bundle contract.
 
 ## Persistent cells and Reactor views
 
-Register a persistent `ShellCell` instance with `AddCell(new MyCell(...))`.
+Register a persistent `ShellFace` instance with `AddCell(new MyCell(...))`.
 Registration binds its `Owner` and rejects adding the same instance twice,
 including after removal. The host retains the instance; Reactor owns its views.
 `CreateComponent()` must return a fresh element on every call, typically
-`View<MyCellView>()`, where `MyCellView : ShellCellView<MyCell>`.
+`View<MyCellView>()`, where `MyCellView : ShellFaceView<MyCell>`.
 Several views of one cell may exist simultaneously.
 
 Override `GetTooltip()` (null/empty means none), `CreateBillboard()` (null means
@@ -52,7 +52,7 @@ TextBlock(projectName).CellTooltip(projectName)
 ```
 
 For other native controls, use `.Set(control => CellTooltip.SetText(control, text))`.
-Null/empty region text falls back to `ShellCell.GetTooltip()`. Explicitly pass
+Null/empty region text falls back to `ShellFace.GetTooltip()`. Explicitly pass
 null when a retained element stops being a tooltip region (for example in
 Simple mode); the modifier clears its attached property on unmount as well.
 Nested regions prefer the topmost hit element. Untagged areas always use the
@@ -61,14 +61,14 @@ second, independently timed tooltip. Tooltips inside billboards are unaffected.
 
 ## Cell simple mode
 
-A `ShellCell` may implement `IShellCellSimpleMode` to offer a narrower
+A `ShellFace` may implement `IShellFaceSimpleMode` to offer a narrower
 presentation when taskbar capacity is scarce. Keep the boolean on the cell,
 make `SetSimpleMode` idempotent, and call `NotifyChanged()` when presentation
 changes so the views rerender and the host can remeasure. Cells without the
 interface stay Normal. The host chooses when; the cell chooses the presentation.
 
 A cell that can be Simple only in some states, or that wants the host to
-prefer certain cells first, may also implement `IShellCellSimpleModePolicy`:
+prefer certain cells first, may also implement `IShellFaceSimpleModePolicy`:
 `CanUseSimpleMode = false` keeps that cell in Normal mode, while
 `SimpleModePriority` orders eligible cells within their owning Shell (smaller
 values first; ties keep tray order). The policy never changes Shell order,

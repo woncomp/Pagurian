@@ -11,8 +11,8 @@ sealed class CellContractTests
 {
     private sealed class TestShell : Shell
     {
-        internal T Register<T>(T cell) where T : ShellCell => AddCell(cell);
-        internal void Remove(ShellCell cell) => RemoveCell(cell);
+        internal T Register<T>(T cell) where T : ShellFace => AddCell(cell);
+        internal void Remove(ShellFace cell) => RemoveCell(cell);
     }
 
     private sealed class TestTheme : IThemeService
@@ -33,12 +33,12 @@ sealed class CellContractTests
     {
         internal int Changes, Shows, Hides, Toggles;
         public void NotifyCellsChanged() => Changes++;
-        public void ShowBillboard(ShellCell cell) => Shows++;
-        public void HideBillboard(ShellCell cell) => Hides++;
-        public void ToggleBillboard(ShellCell cell) => Toggles++;
+        public void ShowBillboard(ShellFace cell) => Shows++;
+        public void HideBillboard(ShellFace cell) => Hides++;
+        public void ToggleBillboard(ShellFace cell) => Toggles++;
     }
 
-    internal sealed class TestCell : ShellCell
+    internal sealed class TestCell : ShellFace
     {
         internal string Text = "initial";
         internal string? RegionText = "region";
@@ -55,7 +55,7 @@ sealed class CellContractTests
         public override Element CreateComponent() => View<TestView>();
     }
 
-    private sealed class CustomClickCell : ShellCell
+    private sealed class CustomClickCell : ShellFace
     {
         internal int Clicks;
         public override void OnClicked() => Clicks++;
@@ -69,7 +69,7 @@ sealed class CellContractTests
         public override Element Render() => Border(null);
     }
 
-    public sealed class TestView : ShellCellView<TestCell>
+    public sealed class TestView : ShellFaceView<TestCell>
     {
         public override Element Render()
         {

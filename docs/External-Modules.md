@@ -61,9 +61,9 @@ operate in one Pagurian process.
 
 ## Cell instances and views
 
-`Shell.AddCell(new MyCell(...))` registers a persistent `ShellCell`, binding its
+`Shell.AddCell(new MyCell(...))` registers a persistent `ShellFace`, binding its
 `Owner` once. Override `CreateComponent()` to return a fresh Reactor element,
-usually `View<MyCellView>()`, with a `ShellCellView<MyCell>` view. The host may
+usually `View<MyCellView>()`, with a `ShellFaceView<MyCell>` view. The host may
 render several views of the same cell at once; keep per-cell state on the
 logical cell rather than component fields.
 
@@ -76,7 +76,7 @@ Use `protected override` for `CreateBillboard()` in an external assembly.
 Call `NotifyChanged()` on the UI thread for cell-state updates. Views call
 `UseCell()` in `Render()` to subscribe to cell and theme changes; domain-model
 subscriptions still use `UseEffect`. SDK preview.2 removes the former
-`ShellCellProps`, `ShellCellHandle` and delegate-based `AddCell` API. Rebuild
+`ShellFaceProps`, `ShellFaceHandle` and delegate-based `AddCell` API. Rebuild
 preview.1 modules against the new contract. All external modules must match the
 current preview.3 host exactly, including modules already built for preview.2.
 
@@ -91,7 +91,7 @@ stops being a region. The host polls hit targets and opens one native WinUI
 ## Optional cell simple mode
 
 To support Pagurian's capacity-aware tray, implement
-`Pagurian.Sdk.IShellCellSimpleMode` on the `ShellCell` instance passed to `AddCell`.
+`Pagurian.Sdk.IShellFaceSimpleMode` on the `ShellFace` instance passed to `AddCell`.
 Simple mode is a module-owned, narrower presentation of the same cell. Keep
 the mode in cell state, make `SetSimpleMode(bool)` idempotent, and call
 `NotifyChanged()` when it changes. Do not implement it on the Reactor view.
@@ -100,7 +100,7 @@ participate in the host's overflow tray.
 
 Cells that can be Simple only in some states, or that want eligible cells
 compacted in a cell-defined order, may additionally implement
-`Pagurian.Sdk.IShellCellSimpleModePolicy`. `CanUseSimpleMode = false` keeps a
+`Pagurian.Sdk.IShellFaceSimpleModePolicy`. `CanUseSimpleMode = false` keeps a
 cell Normal (including in overflow planning), and `SimpleModePriority` orders
 eligible cells inside their owning Shell — smaller values first, ties keep tray
 order. The host drops a stale Simple request if eligibility changed, then asks

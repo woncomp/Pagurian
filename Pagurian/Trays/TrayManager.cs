@@ -29,10 +29,10 @@ static class TrayManager
 
     private static readonly List<ShellTray> _trays = new();
     private static readonly Dictionary<TrayId, ShellTray> _trayById = new();
-    private static readonly Dictionary<string, ShellCell> _cellsByKey = new();
-    private static ShellCell[] _cells = [];
+    private static readonly Dictionary<string, ShellFace> _cellsByKey = new();
+    private static ShellFace[] _cells = [];
     private static readonly Dictionary<TrayId, SurfaceKey> _binding = new();
-    private static readonly Dictionary<SurfaceKey, ShellCell[]> _surfaceCells = new();
+    private static readonly Dictionary<SurfaceKey, ShellFace[]> _surfaceCells = new();
     private static readonly Dictionary<SurfaceKey, IThemeService> _surfaceThemes = new();
     private static IThemeService? _unboundTheme;
     private static IReadOnlyList<DisplayInfo> _displays = [];
@@ -52,12 +52,12 @@ static class TrayManager
 
     public static IReadOnlyList<ShellTray> Trays => _trays;
 
-    public static ShellCell? FindCell(string key) =>
+    public static ShellFace? FindCell(string key) =>
         _cellsByKey.TryGetValue(key, out var h) ? h : null;
 
     // The cells a surface renders: its own tray first, then any trays the
     // fallback chain bound to it, all in config order.
-    public static IReadOnlyList<ShellCell> CellsForSurface(SurfaceKey key) =>
+    public static IReadOnlyList<ShellFace> CellsForSurface(SurfaceKey key) =>
         _surfaceCells.TryGetValue(key, out var cells) ? cells : [];
 
     // Where a tray currently renders (test/diagnostic seam).
@@ -237,7 +237,7 @@ static class TrayManager
         foreach (var tray in _trays)
             tray.SetTheme(ThemeFor(_binding[tray.Id]));
 
-        var nextCells = new Dictionary<SurfaceKey, ShellCell[]>();
+        var nextCells = new Dictionary<SurfaceKey, ShellFace[]>();
         foreach (var tray in _trays)
         {
             if (tray.Cells.Count == 0)

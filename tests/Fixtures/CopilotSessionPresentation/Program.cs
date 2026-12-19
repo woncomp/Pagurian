@@ -41,10 +41,10 @@ sealed class FixtureTheme : IThemeService
 
 sealed class FixtureShell : Shell
 {
-    internal T Register<T>(T cell) where T : ShellCell => AddCell(cell);
+    internal T Register<T>(T cell) where T : ShellFace => AddCell(cell);
 }
 sealed class CellProbe(
-    ShellCell cell,
+    ShellFace cell,
     string status,
     string project,
     string name,
@@ -52,7 +52,7 @@ sealed class CellProbe(
     bool hasProjectBoundaries,
     bool isSimple = false)
 {
-    public ShellCell Cell { get; } = cell;
+    public ShellFace Cell { get; } = cell;
     public string Status { get; } = status;
     public string Project { get; } = project;
     public string Name { get; } = name;
@@ -186,19 +186,19 @@ sealed class Harness
                 Require(Math.Abs(_simpleMediumCell.Root!.ActualWidth - _mediumWidth) < .5,
                     "A compact session that resumed Work stayed compact");
                 SetSimpleStatus(_simpleMediumCell, "Idle");
-                ((IShellCellSimpleMode)_simpleMediumCell.Cell).SetSimpleMode(true);
+                ((IShellFaceSimpleMode)_simpleMediumCell.Cell).SetSimpleMode(true);
             });
             _steps.Enqueue(() =>
             {
                 Require(Math.Abs(_simpleMediumCell.Root!.ActualWidth - _simpleWidth) < .5,
                     "An idle session did not return to compact width");
-                ((IShellCellSimpleMode)_simpleLargeCell.Cell).SetSimpleMode(false);
+                ((IShellFaceSimpleMode)_simpleLargeCell.Cell).SetSimpleMode(false);
             });
             _steps.Enqueue(() =>
             {
                 Require(Math.Abs(_simpleLargeCell.Root!.ActualWidth / _mediumWidth - 1.6) < .01,
                     "Leaving compact mode did not restore the configured Large width");
-                ((IShellCellSimpleMode)_simpleLargeCell.Cell).SetSimpleMode(true);
+                ((IShellFaceSimpleMode)_simpleLargeCell.Cell).SetSimpleMode(true);
             });
             _steps.Enqueue(CheckSimpleCells);
             _steps.Enqueue(() =>
@@ -366,18 +366,18 @@ sealed class Harness
                     "Idle session is missing its accessible Close button");
                 Set(_model, "Status", EnumValue("CopilotSessionStatus", "Working"));
                 Invoke("Close session from tray");
-                Require(ShellCells(_sessionsShell).Count == 1,
+                Require(ShellFaces(_sessionsShell).Count == 1,
                     "A stale Idle button removed a now-working session");
                 Set(_model, "Status", EnumValue("CopilotSessionStatus", "Idle"));
                 Invoke("Close session from tray");
-                Require(ShellCells(_sessionsShell).Count == 0,
+                Require(ShellFaces(_sessionsShell).Count == 0,
                     "Copilot Sessions Close did not remove its Shell Cell");
                 NotifyShell(_sessionsShell, "OnSessionStarted", _model);
-                Require(ShellCells(_sessionsShell).Count == 0,
+                Require(ShellFaces(_sessionsShell).Count == 0,
                     "Dismissed Copilot Sessions cell reappeared without a new hook");
                 Set(_model, "EventRevision", 1L);
                 NotifyShell(_sessionsShell, "OnSessionStarted", _model);
-                Require(ShellCells(_sessionsShell).Count == 1,
+                Require(ShellFaces(_sessionsShell).Count == 1,
                     "A new Copilot Sessions event did not restore the cell");
                 _billboard!.Close();
                 OpenBillboard(sdk: true);
@@ -390,22 +390,22 @@ sealed class Harness
                     AutomationProperties.GetName(button) == "Close session from tray"),
                     "Copilot SDK Idle billboard is missing the Close button");
                 Invoke("Close session from tray");
-                Require(ShellCells(_sdkShell).Count == 0,
+                Require(ShellFaces(_sdkShell).Count == 0,
                     "Copilot SDK Close did not remove its Shell Cell");
                 NotifyShell(_sdkShell, "OnSessionChanged", _model);
-                Require(ShellCells(_sdkShell).Count == 0,
+                Require(ShellFaces(_sdkShell).Count == 0,
                     "Unchanged SDK status polling restored the dismissed cell");
                 _sdkState.GetType().GetMethod("Apply")!.Invoke(_sdkState,
                     [SdkEvent("new-event")]);
                 NotifyShell(_sdkShell, "OnSessionChanged", _model);
-                Require(ShellCells(_sdkShell).Count == 1,
+                Require(ShellFaces(_sdkShell).Count == 1,
                     "A newly processed Copilot SDK event did not restore the cell");
                 ((System.Collections.IDictionary)_sdkService.GetType().GetField(
                     "_states", BindingFlags.Instance | BindingFlags.NonPublic)!
                     .GetValue(_sdkService)!).Remove("fixture-main-full-session-id");
                 NotifyShell(_sdkShell, "OnSessionEnded", _model);
                 NotifyShell(_sdkShell, "OnSessionChanged", _model);
-                Require(ShellCells(_sdkShell).Count == 0,
+                Require(ShellFaces(_sdkShell).Count == 0,
                     "A delayed SDK status callback restored an ended session");
                 Finish();
             });
@@ -435,7 +435,7 @@ sealed class Harness
         Set(session, "ProjectName", project);
         Set(session, "Client", EnumValue("CopilotClientKind", client));
         Set(session, "Status", EnumValue("CopilotSessionStatus", status));
-        var cell = (ShellCell)New("CopilotSessionCell", session,
+        var cell = (ShellFace)New("CopilotSessionCell", session,
             EnumValue("CopilotSessionIconSize", isLarge ? "Large" : "Medium"), null);
         return new(_shell.Register(cell), status, project, name, isLarge,
             isLarge);
@@ -455,9 +455,9 @@ sealed class Harness
         Set(session, "ProjectName", project);
         Set(session, "Client", EnumValue("CopilotClientKind", client));
         Set(session, "Status", EnumValue("CopilotSessionStatus", status));
-        var model = (ShellCell)New("CopilotSessionCell", session,
+        var model = (ShellFace)New("CopilotSessionCell", session,
             EnumValue("CopilotSessionIconSize", isLarge ? "Large" : "Medium"), null);
-        ((IShellCellSimpleMode)model).SetSimpleMode(true);
+        ((IShellFaceSimpleMode)model).SetSimpleMode(true);
         return new(_shell.Register(model), status, project, name, isLarge,
             false, isSimple: true);
     }
@@ -466,7 +466,7 @@ sealed class Harness
     {
         var assembly = Assembly.Load("Pagurian.Modules.Metrics");
         var type = assembly.GetType("Pagurian.Modules.Metrics.CpuMetricsCell", true)!;
-        var cell = _shell.Register((ShellCell)Activator.CreateInstance(type, nonPublic: true)!);
+        var cell = _shell.Register((ShellFace)Activator.CreateInstance(type, nonPublic: true)!);
         return HStack(0, cell.CreateComponent()
                 .Height(48)
                 .OnMount(root => _metricRoot = root))
@@ -477,8 +477,8 @@ sealed class Harness
         cell.Cell.GetType().GetMethod("SetIconSize")!.Invoke(
             cell.Cell, [EnumValue("CopilotSessionIconSize", size)]);
 
-    private static IReadOnlyList<ShellCell> ShellCells(Shell shell) =>
-        (IReadOnlyList<ShellCell>)typeof(Shell).GetProperty(
+    private static IReadOnlyList<ShellFace> ShellFaces(Shell shell) =>
+        (IReadOnlyList<ShellFace>)typeof(Shell).GetProperty(
             "Cells", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
 
     private static void NotifyShell(Shell shell, string method, object session) =>
@@ -529,8 +529,8 @@ sealed class Harness
         Set(session, "Status", EnumValue("CopilotSessionStatus", "Idle"));
         Set(session, "InactiveSince", since);
         var model = New("CopilotSessionCell", session, EnumValue("CopilotSessionIconSize", "Medium"), null);
-        var mode = (IShellCellSimpleMode)model;
-        var policy = (IShellCellSimpleModePolicy)model;
+        var mode = (IShellFaceSimpleMode)model;
+        var policy = (IShellFaceSimpleModePolicy)model;
         Require(policy.CanUseSimpleMode && policy.SimpleModePriority == since.UtcTicks,
             "Idle model policy does not expose its inactivity order");
         mode.SetSimpleMode(true);
@@ -639,8 +639,8 @@ sealed class Harness
                 .GetValue(_sdkService)!).Add("fixture-main-full-session-id", _sdkState);
         }
         NotifyShell(shell, "OnSessionStarted", _model);
-        var owner = ShellCells(shell).Single();
-        var view = (Billboard?)typeof(ShellCell).GetMethod("CreateBillboard",
+        var owner = ShellFaces(shell).Single();
+        var view = (Billboard?)typeof(ShellFace).GetMethod("CreateBillboard",
             BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(owner, null)
             ?? throw new InvalidOperationException("Session cell has no billboard");
         typeof(Billboard).GetProperty("OwnerCell")!

@@ -47,7 +47,7 @@ native Win32 context menu ("Edit Shells…", "Settings…", and Quit;
 double-click opens Edit Shells), (2) injects a borderless **Tray** window
 into every display's Windows taskbar (child of `Shell_TrayWnd` /
 `Shell_SecondaryTrayWnd`) that lays out **Shells**
-horizontally, each shell contributing zero or more **ShellCells**, (3) shows
+horizontally, each shell contributing zero or more **ShellFaces**, (3) shows
 **Billboards** (detail panels) above the tray when cells are clicked,
 (4) receives messages for shells via `Pagurian.exe post {shell_id} <cmd>
 [args...]` (the Copilot CLI hooks are the primary caller), and (5) has a
@@ -65,9 +65,9 @@ Concepts:
 - **Shell** — a configured module feature instance (plain object, not a
   component) with a persistent 4-digit id; the `post` target; a container of
   cells. A shell with zero cells occupies no tray space.
-- **ShellCell** — a persistent logical instance owning per-cell state and
+- **ShellFace** — a persistent logical instance owning per-cell state and
   overridable hover/click/tooltip/billboard behavior. `CreateComponent()`
-  returns a fresh Reactor element; `ShellCellView<TCell>` renders it. Cells
+  returns a fresh Reactor element; `ShellFaceView<TCell>` renders it. Cells
   receive no `post` messages.
 - **Billboard** — a Reactor `Component` subclass popped up above the owner
   cell on click; content/size/lifecycle by the module, chrome/placement/
@@ -87,7 +87,7 @@ installer + per-session dynamic cells).
 - `Pagurian` — the host (WinExe). See "Host architecture" below.
 - `Pagurian.Sdk` — the module contract assembly. Everything a module author
   references: `PagurianModule` + `[PagurianModule]`, `Shell` + `[Shell]`,
-  `ShellCell`, `ShellCellView<TCell>`, `Billboard`,
+  `ShellFace`, `ShellFaceView<TCell>`, `Billboard`,
   `IThemeService`, `ShellMessage`, `Logger`, `TextMeasurement`,
   `ModuleAssets`, `MessageBoxes`. `[InternalsVisibleTo("Pagurian")]` hides
   the host infrastructure members from modules.
@@ -273,7 +273,7 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
 - `TaskbarTrayLayout.cs`: per-window cell refs and immutable measured
   snapshots shared by native positioning, hit-testing and billboard anchors.
   `TrayPresentationPlanner` uses observed taskbar content/system-area bounds,
-  optional `IShellCellSimpleMode` cells, optional `IShellCellSimpleModePolicy`
+  optional `IShellFaceSimpleMode` cells, optional `IShellFaceSimpleModePolicy`
   eligibility/priority (in-Shell only; ineligible cells always stay Normal, and
   stale Simple requests are dropped rather than marked stuck) and per-surface
   anchor order to choose Normal/Simple/main/overflow sets;
@@ -374,8 +374,8 @@ public sealed class MyShell : Shell
   `CreateBillboard()` and `OnClicked()`; the default click toggles its
   billboard. Protected Show/Hide/Toggle helpers use the internal host channel.
 - **Reactor mechanics constraint**: Reactor creates components by TYPE, while
-  the host retains logical cells. `ShellCell.CreateComponent()` returns a fresh
-  element, usually `View<MyCellView>()`; `ShellCellView<TCell>` receives the
+  the host retains logical cells. `ShellFace.CreateComponent()` returns a fresh
+  element, usually `View<MyCellView>()`; `ShellFaceView<TCell>` receives the
   persistent cell as props. Multiple views may exist simultaneously, so
   per-cell state belongs on the logical cell, not the view instance.
   Views call `UseCell()` in `Render()` for cell/theme subscriptions. Cells

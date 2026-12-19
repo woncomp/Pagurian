@@ -13,7 +13,7 @@ internal sealed record TrayPresentationPlan(
     bool Pending,
     bool Overflow,
     ImmutableArray<string> MainKeys,
-    ImmutableArray<ShellCell> OverflowCells,
+    ImmutableArray<ShellFace> OverflowCells,
     double MainWidthDip,
     double CapacityDip,
     double ArrowWidthDip,
@@ -47,12 +47,12 @@ internal sealed class TrayPresentationPlanner
         internal bool ModeStuck;
     }
 
-    private sealed class CellState(ShellCell Cell, double ActualWidth,
+    private sealed class CellState(ShellFace Cell, double ActualWidth,
         bool SimpleSupported, bool Simple, bool SimpleKnown,
         bool SimpleAllowed, bool SimplePrioritized, long SimplePriority,
         double NormalWidth, double SimpleWidth)
     {
-        internal ShellCell Cell { get; } = Cell;
+        internal ShellFace Cell { get; } = Cell;
         internal string Key { get; } = Cell.Key;
         internal double ActualWidth { get; } = ActualWidth;
         internal bool SimpleSupported { get; } = SimpleSupported;
@@ -71,7 +71,7 @@ internal sealed class TrayPresentationPlanner
     internal TrayPresentationPlanner(double arrowWidthDip) => _arrowWidthDip = arrowWidthDip;
 
     internal TrayPresentationPlan Measure(
-        IReadOnlyList<(ShellCell Cell, double Width)> measured, double capacityDip)
+        IReadOnlyList<(ShellFace Cell, double Width)> measured, double capacityDip)
     {
         var states = new List<CellState>(measured.Count);
         var seen = new HashSet<string>();
@@ -186,7 +186,7 @@ internal sealed class TrayPresentationPlanner
         }
     }
 
-    private CellState State(ShellCell cell, double width)
+    private CellState State(ShellFace cell, double width)
     {
         if (!_widths.TryGetValue(cell.Key, out var widths))
             _widths[cell.Key] = widths = new();
@@ -196,13 +196,13 @@ internal sealed class TrayPresentationPlanner
         bool allowed = true;
         bool prioritized = false;
         long priority = 0;
-        if (cell is IShellCellSimpleMode mode && !widths.ModeStuck)
+        if (cell is IShellFaceSimpleMode mode && !widths.ModeStuck)
         {
             try
             {
                 simple = mode.IsSimpleMode;
                 supported = true;
-                if (cell is IShellCellSimpleModePolicy policy)
+                if (cell is IShellFaceSimpleModePolicy policy)
                 {
                     allowed = policy.CanUseSimpleMode;
                     priority = policy.SimpleModePriority;

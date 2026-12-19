@@ -94,10 +94,10 @@ fits between the island and the system area, keeping the existing 8-DIP gap on
 both anchor sides.
 
 Each surface owns a `TrayPresentationPlanner`. Cell models may opt into a
-narrower presentation by implementing `Pagurian.Sdk.IShellCellSimpleMode`; the
+narrower presentation by implementing `Pagurian.Sdk.IShellFaceSimpleMode`; the
 host calls its idempotent setter on the UI thread and waits for the Reactor
 render/re-measure before deciding the next step. A model may also implement
-`IShellCellSimpleModePolicy`: ineligible cells are never simplified (and an
+`IShellFaceSimpleModePolicy`: ineligible cells are never simplified (and an
 already-Simple cell that becomes ineligible is restored to Normal), while
 `SimpleModePriority` reorders eligible candidates **within their owning Shell**
 only. Copilot Sessions is the first user: its oldest Done/Idle session cells

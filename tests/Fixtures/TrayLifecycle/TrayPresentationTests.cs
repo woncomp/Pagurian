@@ -3,21 +3,21 @@ using Pagurian.Sdk;
 
 static class TrayPresentationTests
 {
-    class PlannerCell : ShellCell
+    class PlannerCell : ShellFace
     {
         internal bool Bound;
         public override Microsoft.UI.Reactor.Core.Element CreateComponent() =>
             Microsoft.UI.Reactor.Factories.Border(null);
     }
 
-    sealed class SimpleModel : PlannerCell, IShellCellSimpleMode
+    sealed class SimpleModel : PlannerCell, IShellFaceSimpleMode
     {
         internal bool Simple;
         public bool IsSimpleMode => Simple;
         public void SetSimpleMode(bool simple) => Simple = simple;
     }
 
-    sealed class PolicyModel : PlannerCell, IShellCellSimpleMode, IShellCellSimpleModePolicy
+    sealed class PolicyModel : PlannerCell, IShellFaceSimpleMode, IShellFaceSimpleModePolicy
     {
         internal bool Simple;
         internal bool Allowed = true;
@@ -34,10 +34,10 @@ static class TrayPresentationTests
         {
             if (!condition) throw new InvalidOperationException(message);
         }
-        static ShellCell Cell(string key, object? model = null, Shell? owner = null)
+        static ShellFace Cell(string key, object? model = null, Shell? owner = null)
         {
             var cell = (PlannerCell?)model ?? new PlannerCell();
-            typeof(ShellCell).GetField("<Key>k__BackingField",
+            typeof(ShellFace).GetField("<Key>k__BackingField",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .SetValue(cell, key);
             if (!cell.Bound)
@@ -47,9 +47,9 @@ static class TrayPresentationTests
             }
             return cell;
         }
-        static (ShellCell Cell, double Width)[] Cells(params (string Key, double Width, object? Model)[] cells) =>
+        static (ShellFace Cell, double Width)[] Cells(params (string Key, double Width, object? Model)[] cells) =>
             [.. cells.Select(cell => (Cell(cell.Key, cell.Model), cell.Width))];
-        static (ShellCell Cell, double Width)[] GroupedCells(
+        static (ShellFace Cell, double Width)[] GroupedCells(
             params (string Key, double Width, object? Model, Shell? Owner)[] cells) =>
             [.. cells.Select(cell => (Cell(cell.Key, cell.Model, cell.Owner), cell.Width))];
         static bool Supports(TrayModeRequest[] requests, string key, bool simple) =>
@@ -153,10 +153,10 @@ static class TrayPresentationTests
         planner = new(32);
         var firstShell = new PlannerShell();
         var secondShell = new PlannerShell();
-        var firstShellCell = new PolicyModel { Priority = 20 };
-        var secondShellCell = new PolicyModel { Priority = 10 };
+        var firstShellFace = new PolicyModel { Priority = 20 };
+        var secondShellFace = new PolicyModel { Priority = 10 };
         plan = planner.Measure(GroupedCells(
-            ("first", 60, firstShellCell, firstShell), ("second", 60, secondShellCell, secondShell)), 100);
+            ("first", 60, firstShellFace, firstShell), ("second", 60, secondShellFace, secondShell)), 100);
         Require(plan.Pending && Supports([.. plan.Requests], "first", true),
             "priority leaked across Shell boundaries");
 

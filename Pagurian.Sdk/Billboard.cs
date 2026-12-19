@@ -17,7 +17,7 @@ namespace Pagurian.Sdk;
 public abstract class Billboard : Component
 {
     // The cell this billboard belongs to, bound by the host when shown.
-    public ShellCell OwnerCell { get; internal set; } = null!;
+    public ShellFace OwnerCell { get; internal set; } = null!;
 
     public Shell Shell => OwnerCell.Owner;
 

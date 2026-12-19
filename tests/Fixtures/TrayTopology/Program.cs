@@ -195,7 +195,7 @@ public sealed class ProbeShell : Shell
     public override void OnMessage(ShellMessage message) => Messages.Add(message.Command);
 }
 
-public sealed class ProbeCell : ShellCell
+public sealed class ProbeCell : ShellFace
 {
     public override Element CreateComponent() => Border(null);
 }

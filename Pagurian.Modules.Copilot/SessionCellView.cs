@@ -10,7 +10,7 @@ using ReactorTheme = Microsoft.UI.Reactor.Core.Theme;
 namespace Pagurian.Modules.Copilot;
 
 // A shared status-sized width, never a current-status- or project-sized width.
-class SessionCellView : ShellCellView<SessionCell>
+class SessionCellView : ShellFaceView<SessionCell>
 {
     public override Element Render()
     {
@@ -46,7 +46,7 @@ class SessionCellView : ShellCellView<SessionCell>
         Brush statusBrush = highContrast
             ? (Brush)Application.Current.Resources["SystemColorWindowTextColorBrush"]
             : CopilotStatusColors.StatusBrushFor(session, Theme.IsDark);
-        bool simple = cell is IShellCellSimpleMode { IsSimpleMode: true };
+        bool simple = cell is IShellFaceSimpleMode { IsSimpleMode: true };
         Element content = simple
             ? SimpleContent(session, highContrast, statusBrush)
             : iconSize == CopilotSessionIconSize.Large
