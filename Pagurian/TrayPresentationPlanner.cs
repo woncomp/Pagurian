@@ -20,6 +20,21 @@ internal sealed record TrayPresentationPlan(
     ImmutableArray<TrayModeRequest> Requests)
 {
     internal bool HasArrow => Overflow && CapacityDip >= ArrowWidthDip && MainWidthDip > 0;
+
+    // Record equality compares ImmutableArray fields by array reference, and the
+    // planner builds fresh arrays on every measure, so plans must compare contents
+    // or TaskbarTrayLayout.Equivalent never settles and every measure re-commits.
+    public bool Equals(TrayPresentationPlan? other) =>
+        other is not null &&
+        Pending == other.Pending && Overflow == other.Overflow &&
+        MainWidthDip == other.MainWidthDip && CapacityDip == other.CapacityDip &&
+        ArrowWidthDip == other.ArrowWidthDip &&
+        MainKeys.SequenceEqual(other.MainKeys) &&
+        OverflowCells.SequenceEqual(other.OverflowCells) &&
+        Requests.SequenceEqual(other.Requests);
+
+    public override int GetHashCode() => HashCode.Combine(
+        Pending, Overflow, MainWidthDip, CapacityDip, ArrowWidthDip, MainKeys.Length, Requests.Length);
 }
 
 internal sealed class TrayPresentationPlanner

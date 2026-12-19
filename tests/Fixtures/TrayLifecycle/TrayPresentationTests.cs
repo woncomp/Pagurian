@@ -61,6 +61,21 @@ static class TrayPresentationTests
         Require(!plan.Pending && !plan.Overflow, "fitting content requested a mode change");
         Require(plan.MainKeys.SequenceEqual(["a", "b"]), "fitting main order changed");
 
+        // Every measure allocates fresh arrays, yet an unchanged tray must compare
+        // equal or the session re-commits (and logs) on every layout pass.
+        var fitting = Cells(("a", 40, null), ("b", 50, null));
+        var again = planner.Measure(fitting, 100);
+        plan = planner.Measure(fitting, 100);
+        Require(plan.Equals(again) && plan.GetHashCode() == again.GetHashCode(),
+            "identical plans did not compare equal");
+        Require(!plan.Equals(planner.Measure(Cells(("a", 40, null), ("c", 50, null)), 100)),
+            "plans with different main keys compared equal");
+        var bounds = new TaskbarInterop.RECT { Left = 8, Top = 1394, Right = 596, Bottom = 1438 };
+        TrayLayoutSnapshot Snapshot(long version, TrayPresentationPlan p) =>
+            new(version, [], 90, 1, 1, bounds, null, p);
+        Require(TaskbarTrayLayout.Equivalent(Snapshot(1, plan), Snapshot(2, again)),
+            "unchanged layout snapshots were not equivalent");
+
         // Simple width is unknown on the first pass: request, then settle.
         planner = new(32);
         var simple = new SimpleModel();
