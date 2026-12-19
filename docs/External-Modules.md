@@ -53,7 +53,7 @@ remain shared with the host.
 
 The loader requires exact Pagurian.Sdk and Microsoft.UI.Reactor package
 versions. Incompatible bundles are rejected and reported in
-`%LOCALAPPDATA%\Pagurian\pagurian.log`.
+`%LOCALAPPDATA%\Pagurian\pagurian-YYYY-MM-DD.log` (one file per day).
 
 Run `tests\Verify-ModuleIsolation.ps1` to build two fixture modules carrying
 different versions of the same private assembly and verify that both versions

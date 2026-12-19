@@ -107,7 +107,7 @@ estimated; days with no baseline show Unavailable. On a local day spanning a res
 the starting total belongs to the earliest cycle, not the sum of both counters.
 There is no separate color legend beneath the chart.
 History file errors and the no-history message appear below the chart at the
-bottom of the card. File errors are also logged in `pagurian.log`; live Credits
+bottom of the card. File errors are also logged in the daily `pagurian-YYYY-MM-DD.log`; live Credits
 queries continue to work.
 
 Regression checks: `tests\Verify-CopilotSessions.ps1 -Platform x64` and the

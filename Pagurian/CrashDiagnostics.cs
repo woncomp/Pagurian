@@ -18,7 +18,7 @@ static class CrashDiagnostics
     private const int MaxPerSecond = 50;
 
     private static readonly string StatePath = Path.Combine(
-        Path.GetDirectoryName(PagurianLog.LogPath)!, "running.state");
+        PagurianLog.LogDirectory, "running.state");
     private static readonly Dictionary<string, long> LastLogged = new();
     private static long _second;
     private static int _inSecond;

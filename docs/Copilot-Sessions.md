@@ -434,7 +434,7 @@ without payload values; resolver warning reason codes are throttled.
 exclusive `hook-events-YYYYMMDD-HHmmss-fff.log`; concurrent processes never
 overwrite a run file. When a new run file is created, only matching files
 whose filesystem creation date is before today's local date are removed.
-Same-day files, unrelated files, the unified `pagurian.log`, Compass logs,
+Same-day files, unrelated files, the unified daily `pagurian-*.log` files, Compass logs,
 hook installation, and Copilot session files are untouched. The unified
 module log uses the host logger. Tests redirect only their isolated fixture
 environment.

@@ -2,20 +2,21 @@ using Pagurian.Sdk;
 
 namespace Pagurian;
 
-// The app's single unified log: one file, timestamp + level + tag per line.
-// Host components write through PagurianLog.Host directly; modules/shells/
+// The app's single unified log: one file per day, timestamp + level + tag per
+// line. Host components write through PagurianLog.Host directly; modules/shells/
 // cells/billboards write through their Sdk Logger facade, which lands here
 // via the sink installed in Initialize.
 static class PagurianLog
 {
-    private static readonly object FileGate = new();
+    private const int RetentionDays = 30;
+
+    public static readonly string LogDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Pagurian");
+
+    private static readonly DailyLogFile DailyFile = new(LogDirectory, RetentionDays);
     private static readonly DiagnosticLogQueue NavigationQueue = new(AppendLine);
     private static readonly DiagnosticLogQueue TrayQueue = new(AppendLine, tag: "tray");
-
-    public static readonly string LogPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Pagurian",
-        "pagurian.log");
 
     public static void Initialize() => Logger.Sink = Write;
 
@@ -54,11 +55,7 @@ static class PagurianLog
     {
         try
         {
-            lock (FileGate)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-                File.AppendAllText(LogPath, line + Environment.NewLine);
-            }
+            DailyFile.Append(line);
         }
         catch
         {

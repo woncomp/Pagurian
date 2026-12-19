@@ -299,9 +299,14 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
   `IsDark` from sampled luminance (Rec.601, threshold 140 — always matches
   that surface's taskbar), the shared live `TextBrush` (mutated in place on
   flips), and the `Changed` broadcast.
-- `PagurianLog.cs` — the unified log (`%LOCALAPPDATA%\Pagurian\pagurian.log`,
-  timestamp + level + tag). Installs the Sdk `Logger` sink; host writes with
-  tag `host`.
+- `PagurianLog.cs` / `DailyLogFile.cs` — the unified log: one file per local
+  day, `%LOCALAPPDATA%\Pagurian\pagurian-YYYY-MM-DD.log` (timestamp + level +
+  tag), never split on size. A line is filed under its own timestamp's day.
+  The first write of each day (and of each process) deletes matching files
+  older than 30 days, today included; other files such as the pre-rotation
+  `pagurian.log` are never touched. Installs the Sdk `Logger` sink; host
+  writes with tag `host`. `tests\Verify-DailyLogFile.ps1` covers naming,
+  retention and locked-file tolerance.
 - `CallbackGuard.cs` — wrap WinRT-touching dispatcher/timer/XAML callbacks in
   `CallbackGuard.Run`/`Report`. An exception escaping such a callback becomes a
   failing HRESULT and CoreMessaging fail-fasts (stowed exception,
@@ -440,7 +445,7 @@ public sealed class MyShell : Shell
   `hook-events-YYYYMMDD-HHmmss-fff.log` per bridge process. Concurrent
   processes choose another timestamp rather than overwrite; creating a new
   run file removes only matching files whose filesystem creation date is
-  before today. This is separate from `pagurian.log`, Compass logs, hook
+  before today. This is separate from the daily `pagurian-*.log`, Compass logs, hook
   installation, and Copilot session files, and remains best-effort.
 - **Copilot session identity and names**: `CopilotSessionIdentityResolver`
   reads `%USERPROFILE%\.copilot\session-state\{id}\workspace.yaml` off the UI
