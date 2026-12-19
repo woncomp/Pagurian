@@ -10,6 +10,7 @@ internal sealed class TrayBackgroundSampler : IDisposable
     private readonly DispatcherQueue _dispatcher;
     private readonly Func<TaskbarInterop.RECT, Task<byte[]?>> _capture;
     private readonly DispatcherQueueTimer _timer;
+    private readonly Action<string>? _log;
     private TaskbarTrayPlacement.Surface? _surface;
     private Sample? _sample;
     private long _generation;
@@ -19,9 +20,10 @@ internal sealed class TrayBackgroundSampler : IDisposable
     internal bool HasSample => _sample != null;
 
     internal TrayBackgroundSampler(DispatcherQueue dispatcher,
-        Func<TaskbarInterop.RECT, Task<byte[]?>>? capture = null)
+        Func<TaskbarInterop.RECT, Task<byte[]?>>? capture = null, Action<string>? log = null)
     {
         _dispatcher = dispatcher;
+        _log = log;
         _capture = capture ?? (r => Task.Run(() =>
             TaskbarInterop.CaptureScreenRegionPixels(r.Left, r.Top, r.Width, r.Height)));
         _timer = dispatcher.CreateTimer();
@@ -94,7 +96,13 @@ internal sealed class TrayBackgroundSampler : IDisposable
                 Request();
                 return;
             }
-            if (sample != null) { _sample = sample; Changed?.Invoke(); }
+            // Subscribers touch XAML; a throw here would escape the dispatcher
+            // callback and fail-fast the process.
+            if (sample != null)
+            {
+                _sample = sample;
+                CallbackGuard.Run("TrayBackgroundSampler.Changed", () => Changed?.Invoke(), _log);
+            }
         });
     }
     internal Color[]? Colors(TaskbarInterop.RECT bounds) => _sample?.Colors(bounds);

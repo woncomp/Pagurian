@@ -398,8 +398,8 @@ sealed class Harness
     private TaskbarTrayPlacement.Surface _surface;
     private nint _parentHwnd, _originalHwnd;
     private ProbeModel[] _models = [];
-    private int _checks, _publications, _commits, _measures;
-    private bool _realTaskbar;
+    private int _checks, _publications, _commits, _measures, _themeFailures;
+    private bool _realTaskbar, _failTheme;
     private TaskCompletionSource<byte[]?>? _delayed;
     private TrayBackgroundSampler? _sampler;
     private int _captures, _samples;
@@ -507,6 +507,32 @@ sealed class Harness
             {
                 Visible(66);
                 _session.Close();
+                // A WinRT failure while applying the background must not escape
+                // a dispatcher callback: CoreMessaging turns it into a fail-fast
+                // (stowed E_UNEXPECTED) that kills the process. No sample ever
+                // arrives here, so the failure lands in the fallback timer tick.
+                _session = Create(capture: _ => Task.FromResult<byte[]?>(null), themeSink: FailingTheme);
+                _session.Start();
+            });
+            Step(150, () => _failTheme = true);
+            Step(700, () =>
+            {
+                Require(_themeFailures > 0, "theme failure was not injected into the fallback");
+                Visible(66);
+                _failTheme = false;
+                _session.Close();
+                // Same failure, delivered by the sampler's dispatcher callback.
+                _themeFailures = 0;
+                _session = Create(capture: r => Task.FromResult<byte[]?>(Pixels(r, 24)), themeSink: FailingTheme);
+                _session.Start();
+            });
+            Step(350, () => _failTheme = true);
+            Step(700, () =>
+            {
+                Require(_themeFailures > 0, "theme failure was not injected into the sampler callback");
+                Visible(66);
+                _failTheme = false;
+                _session.Close();
                 _session = Create(capture: r => Task.FromResult<byte[]?>(Pixels(r, 239)));
                 _session.Start();
             });
@@ -588,15 +614,21 @@ sealed class Harness
         }
         catch (Exception ex) { Fail(ex.ToString()); }
     }
-    private TrayWindowSession Create(Func<nint>? parent = null, Func<TaskbarInterop.RECT, Task<byte[]?>>? capture = null)
+    private TrayWindowSession Create(Func<nint>? parent = null, Func<TaskbarInterop.RECT, Task<byte[]?>>? capture = null,
+        Action<bool>? themeSink = null)
     {
-        var session = new TrayWindowSession(() => _surface, parent ?? (() => _parentHwnd), capture, Console.WriteLine, _theme.Apply);
+        var session = new TrayWindowSession(() => _surface, parent ?? (() => _parentHwnd), capture, Console.WriteLine, themeSink ?? _theme.Apply);
         session.Revealed += () =>
         {
             Require(session.Snapshot is { Cells.IsEmpty: false }, "revealed an empty snapshot");
             Require(!IsCloaked(session.Hwnd), "revealed window remains cloaked");
         };
         return session;
+    }
+    private void FailingTheme(bool dark)
+    {
+        if (_failTheme) { _themeFailures++; throw new COMException("injected theme failure", unchecked((int)0x8000FFFF)); }
+        _theme.Apply(dark);
     }
     private void TestStaleSamples()
     {

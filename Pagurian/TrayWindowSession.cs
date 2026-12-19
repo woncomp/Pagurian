@@ -70,7 +70,7 @@ internal sealed class TrayWindowSession
         for (int i = 0; i < TaskbarTrayWindow.GradientStopCount; i++)
             _brush.GradientStops.Add(new GradientStop { Offset = (double)i / (TaskbarTrayWindow.GradientStopCount - 1) });
         _root.Background = _brush;
-        _background = new(_dispatcher, capture);
+        _background = new(_dispatcher, capture, Log);
         _background.Changed += OnBackgroundChanged;
         _fallbackTimer = _dispatcher.CreateTimer();
         _fallbackTimer.Interval = TimeSpan.FromMilliseconds(500);
@@ -193,14 +193,14 @@ internal sealed class TrayWindowSession
     private void OnSystemColorsChanged(UISettings sender, object args) => _dispatcher.TryEnqueue(() =>
     {
         if (!Active) return;
-        ApplyBackground();
+        TryApplyBackground("system-colors");
         QueueCommit();
     });
     private void OnBackgroundChanged()
     {
         if (!Active) return;
         _colorReady = true;
-        ApplyBackground();
+        TryApplyBackground("sample");
         if (State == TrayWindowSessionState.Preparing) QueueCommit();
     }
     private void OnFallback(DispatcherQueueTimer sender, object args)
@@ -208,7 +208,7 @@ internal sealed class TrayWindowSession
         if (!Active) return;
         _colorReady = true;
         Log("initial color deadline reached; using sample or system theme fallback");
-        ApplyBackground();
+        TryApplyBackground("fallback");
         QueueCommit();
     }
 
@@ -263,7 +263,7 @@ internal sealed class TrayWindowSession
                 _revision = next.Version;
                 _presentationVersion++;
                 CommitCount++;
-                ApplyBackground();
+                TryApplyBackground("commit");
                 Log($"commit={_revision} hwnd={Hwnd} bounds={rect.Left},{rect.Top},{rect.Width},{rect.Height} cells={next.Cells.Length} measures={MeasureCount}");
                 Committed?.Invoke();
             }
@@ -285,7 +285,8 @@ internal sealed class TrayWindowSession
     private void RequestPendingModes()
     {
         if (Layout.PendingPlan is not { Requests.Length: > 0 } plan) return;
-        _dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => Layout.ApplyRequests(plan));
+        _dispatcher.TryEnqueue(DispatcherQueuePriority.Low,
+            () => CallbackGuard.Run("TrayWindowSession.ApplyRequests", () => Layout.ApplyRequests(plan), Log));
         _modeTimer.Stop();
         _modeTimer.Start();
     }
@@ -318,6 +319,15 @@ internal sealed class TrayWindowSession
         // The owning surface's theme follows the sampled taskbar luminance;
         // trays bound to this surface (and their shells) share that instance.
         _themeSink?.Invoke(dark);
+    }
+    // Applying colors reads UISettings/AccessibilitySettings and mutates XAML
+    // objects; any of those can fail with E_UNEXPECTED while displays or the
+    // session are changing. The dispatcher callbacks that call this must not
+    // throw, and presentation continues with the previous brush.
+    private void TryApplyBackground(string source)
+    {
+        try { ApplyBackground(); }
+        catch (Exception ex) { CallbackGuard.Report($"TrayWindowSession.ApplyBackground({source})", ex, Log); }
     }
     private static double Luminance(Color c) => .299 * c.R + .587 * c.G + .114 * c.B;
 

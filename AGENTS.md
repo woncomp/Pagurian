@@ -288,7 +288,9 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
   child-window requirements and the pinned Reactor native-loss adapter.
   System-area boundaries constrain placement separately from the full taskbar
   sampling rectangle, so clock-anchor and cell-width changes reuse the spatial
-  background cache. `tests\Verify-TrayLifecycle.ps1 -Right` exercises the
+  background cache. `tests\Verify-TrayLifecycle.ps1` also injects a throwing
+  theme sink into the fallback tick and the sampler callback and expects the
+  process to survive. `tests\Verify-TrayLifecycle.ps1 -Right` exercises the
   production boundary/observer/environment loop; `-Overflow` covers capacity
   split, arrow geometry and the open overflow strip; `-Geometry` probes the
   live primary content/system-area islands; `-SecondaryTaskbar <HWND>`
@@ -300,6 +302,15 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
 - `PagurianLog.cs` — the unified log (`%LOCALAPPDATA%\Pagurian\pagurian.log`,
   timestamp + level + tag). Installs the Sdk `Logger` sink; host writes with
   tag `host`.
+- `CallbackGuard.cs` — wrap WinRT-touching dispatcher/timer/XAML callbacks in
+  `CallbackGuard.Run`/`Report`. An exception escaping such a callback becomes a
+  failing HRESULT and CoreMessaging fail-fasts (stowed exception,
+  `0xC000027B`): no managed, vectored or `UnhandledException` handler runs and
+  the log just stops (reproduced in the `TrayLifecycle` fixture; the
+  2026-11-06/09/25 tray crashes were `E_UNEXPECTED` from
+  `TrayWindowSession.OnFallback` after a display change). Failures are logged
+  with their stack, throttled per call site, and the surface keeps its
+  previous brush.
 - `ShellNavigationDiagnostics.cs` — passive Shell configuration navigation
   probes on the existing host/page controls (no wrappers or Composition access).
   The unified log's `shell-navigation` tag correlates session, PID, event sequence,

@@ -44,7 +44,7 @@ static class TraySurfaceController
         ReconcileSurfaces();
         _timer = ReactorApp.UIDispatcher!.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) => Tick();
+        _timer.Tick += (_, _) => CallbackGuard.Run("TraySurfaceController.Tick", Tick);
         _timer.Start();
     }
 
