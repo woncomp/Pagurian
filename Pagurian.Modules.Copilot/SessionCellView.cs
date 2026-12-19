@@ -96,6 +96,7 @@ class SessionCellView : ShellCellView<SessionCell>
                 .TextWrapping(TextWrapping.NoWrap)
                 .TextTrimming(TextTrimming.CharacterEllipsis)
                 .TextAlignment(TextAlignment.Center)
+                .CellTooltip(null)
                 .Foreground(highContrast
                     ? ReactorTheme.Ref("SystemColorWindowTextColorBrush")
                     : ReactorTheme.PrimaryText)
@@ -124,6 +125,7 @@ class SessionCellView : ShellCellView<SessionCell>
                     .Grid(row: 0),
                 TextBlock(session.ProjectName)
                     .ApplyStyle(SessionCellLayout.CaptionStyle)
+                    .CellTooltip(session.ProjectName)
                     .MaxLines(1)
                     .TextWrapping(TextWrapping.NoWrap)
                     .TextTrimming(TextTrimming.CharacterEllipsis)
@@ -168,7 +170,7 @@ class SessionCellView : ShellCellView<SessionCell>
             .TextWrapping(TextWrapping.NoWrap)
             .TextTrimming(TextTrimming.CharacterEllipsis)
             .TextAlignment(TextAlignment.Center)
-            .ToolTip(projectName)
+            .CellTooltip(projectName)
             .Width(SessionCellLayout.LargeProjectNameWidthWithBoundaries)
             .HAlign(HorizontalAlignment.Center)
             .VAlign(VerticalAlignment.Center);
@@ -199,7 +201,7 @@ class SessionCellView : ShellCellView<SessionCell>
             .TextWrapping(TextWrapping.NoWrap)
             .TextTrimming(TextTrimming.CharacterEllipsis)
             .TextAlignment(TextAlignment.Center)
-            .ToolTip(name)
+            .CellTooltip(name)
             .Width(SessionCellLayout.LargeWidth)
             .HAlign(HorizontalAlignment.Center)
             .VAlign(VerticalAlignment.Center);

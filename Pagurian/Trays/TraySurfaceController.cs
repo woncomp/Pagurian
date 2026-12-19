@@ -12,13 +12,13 @@ namespace Pagurian;
 //   - every other display gets one only while TrayManager binds cells to it.
 // Interaction state (hover/tooltip/click) is tracked with the owning surface
 // because DIP scales and monitor bounds differ per display; the tooltip
-// window and the billboard session stay process-global (one at a time).
+// popup and the billboard session stay process-global (one at a time).
 static class TraySurfaceController
 {
     private static readonly Dictionary<SurfaceKey, TraySurface> _surfaces = new();
     private static BillboardSession? _billboardSession;
     private static string? _billboardOwnerKey;
-    private static ReactorWindow? _tooltipWindow;
+    private static readonly CellTooltipController _tooltip = new();
     private static int _billboardCount;
     private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _timer;
     private static string? _hoverCellKey;
@@ -30,9 +30,7 @@ static class TraySurfaceController
     private static BillboardAnchor? _billboardCachedAnchor;
     private static (ShellCell Cell, TraySurface Surface, BillboardAnchor? Anchor)? _clickContext;
     private static bool _pressed, _wasLeftButtonDown, _wasEscapeDown, _reconcileQueued;
-    private static int _tooltipHoverTicks;
     private static DateTime _nextTopologyCheck;
-    private const int TooltipDwellTicks = 8;
 
     public static void Start()
     {
@@ -82,7 +80,6 @@ static class TraySurfaceController
             HideTooltip();
             _tooltipHoverKey = null;
             _tooltipSurface = null;
-            _tooltipHoverTicks = 0;
         }
         if (_hoverCellKey != null && TrayManager.FindCell(_hoverCellKey) == null)
         {
@@ -112,6 +109,7 @@ static class TraySurfaceController
         {
             if (!surface.CheckEnvironment())
             {
+                if (_tooltipSurface == surface) HideTooltip();
                 surface.Close();
                 _surfaces.Remove(key);
                 _reconcileQueued = true;
@@ -185,6 +183,7 @@ static class TraySurfaceController
 
     private static void CloseOverflow()
     {
+        HideTooltip();
         _overflowSurface?.CloseOverflow();
         _overflowSurface = null;
         _overflowArrowRect = null;
@@ -317,29 +316,17 @@ static class TraySurfaceController
             ApplyEffectiveBrushColor();
         }
 
-        // Tooltip: after a short dwell, read the cell's tooltip;
-        // hide on leave and on any
-        // click, and don't re-dwell while a billboard is open.
-        if (clickEdge)
-        {
-            HideTooltip();
-            _tooltipHoverTicks = 0;
-        }
-        if (hoverKey != _tooltipHoverKey)
-        {
-            _tooltipHoverKey = hoverKey;
-            _tooltipSurface = hoverSurface;
-            _tooltipHoverTicks = 0;
-            HideTooltip();
-        }
-        else if (hoverKey != null && hoverSurface != null
-                 && TrayManager.FindCell(hoverKey) != null
-                 && (_billboardSession == null || _billboardSession.State == BillboardSessionState.Closed))
-        {
-            _tooltipHoverTicks++;
-            if (_tooltipHoverTicks == TooltipDwellTicks)
-                ShowTooltip(hoverKey, hoverSurface);
-        }
+        _tooltipHoverKey = hoverKey;
+        _tooltipSurface = hoverSurface;
+        var tooltipCell = hoverKey != null ? TrayManager.FindCell(hoverKey) : null;
+        var wrapper = hoverKey != null ? hoverSurface?.CellElement(hoverKey, hoverInOverflow) : null;
+        var tooltipHwnd = hoverInOverflow ? hoverSurface?.Overflow?.Hwnd : hoverSurface?.Hwnd;
+        var point = wrapper != null && tooltipHwnd is { } hwnd
+            ? CellTooltipController.CursorInRoot(hwnd, wrapper, cursor) : null;
+        _tooltip.Update(tooltipCell, wrapper, point ?? default, hoverSurface?.Theme.IsDark ?? false,
+            clickEdge || point == null ||
+                _billboardSession is { State: not BillboardSessionState.Closed },
+            ex => PagurianLog.HostError($"cell tooltip failed owner={tooltipCell?.Key}", ex));
 
         // Click dispatch: a cell with a custom OnClicked gets it invoked
         // verbatim; otherwise the cell's billboard (if any) toggles — the
@@ -399,50 +386,7 @@ static class TraySurfaceController
         }
     }
 
-    // Shows the cell's tooltip above the cell (below it when there is no room
-    // above on that display). The text is read from the cell at show
-    // time, so it is always current.
-    private static void ShowTooltip(string cellKey, TraySurface surface)
-    {
-        var cell = TrayManager.FindCell(cellKey);
-        var rect = CellRectPx(cellKey);
-        if (cell == null || rect == null || surface.Window == null)
-            return;
-
-        string? text;
-        try { text = cell.GetTooltip(); }
-        catch (Exception ex)
-        {
-            PagurianLog.HostError($"cell tooltip failed owner={cell.Key}", ex);
-            return;
-        }
-        if (string.IsNullOrEmpty(text))
-            return;
-
-        HideTooltip();
-        var scale = ScaleOf(surface.Window);
-        var xDip = rect.Value.Left / scale;
-        var yDip = rect.Value.Top / scale - TooltipWindow.WindowHeightDip - 4;
-        // Secondary displays may sit at negative coordinates; flip against
-        // this display's top edge, not the primary's origin.
-        if (yDip < surface.MonitorRect.Top / scale)
-            yDip = rect.Value.Bottom / scale + 4;
-
-        var tooltip = new TooltipWindow(text);
-        _tooltipWindow = ReactorApp.OpenWindow(
-            tooltip.CreateSpec((xDip, yDip)),
-            () => tooltip);
-        _tooltipWindow.SetSize(TooltipWindow.WidthFor(text), TooltipWindow.WindowHeightDip);
-        _tooltipWindow.SetPosition(xDip, yDip);
-        if (!_tooltipWindow.IsVisible)
-            _tooltipWindow.Show();
-    }
-
-    private static void HideTooltip()
-    {
-        try { _tooltipWindow?.Close(); } catch { /* window may already be gone */ }
-        _tooltipWindow = null;
-    }
+    private static void HideTooltip() => _tooltip.Hide();
 
     internal static void HideBillboard(ShellCell cell)
     {

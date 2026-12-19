@@ -51,6 +51,7 @@ public sealed class ProbeCell : ShellCell
 {
     internal ProbeCell(ProbeModel model) => Model = model;
     internal ProbeModel Model { get; }
+    public override string? GetTooltip() => "Fixture session\nProject: isolated\nStatus: Done\nWorking directory";
     public override Element CreateComponent() => View<ProbeCellView>();
 }
 public sealed class ProbeCellView : ShellCellView<ProbeCell>
@@ -83,6 +84,8 @@ public sealed class SizedProbeShell : Shell
 
 sealed class OverflowHarness
 {
+    private readonly CellTooltipController _tooltip = new();
+    private nint _tooltipForeground;
     private DispatcherQueueTimer _timer = null!;
     private ReactorWindow _parent = null!;
     private TrayWindowSession _session = null!;
@@ -185,6 +188,12 @@ sealed class OverflowHarness
                 case 0:
                     if (!Ready(false)) break;
                     CheckGeometry();
+                    OpenTooltip(_session.Layout.ElementFor(_session.Snapshot!.Cells[0].Key)!,
+                        TrayManager.FindCell(_session.Snapshot.Cells[0].Key)!);
+                    Next(10);
+                    break;
+                case 10:
+                    CheckTooltip();
                     SetCapacity(204);
                     Next(1);
                     break;
@@ -229,7 +238,13 @@ sealed class OverflowHarness
                     Require(overflow.Snapshot.Cells.All(cell =>
                         cell.BoundsPx.Left >= bounds.X && cell.BoundsPx.Right <= bounds.X + bounds.Width),
                         "overflow cell rect escaped the window");
-                    _overflow.Close();
+                    var key = overflow.Snapshot.Cells[0].Key;
+                    OpenTooltip(overflow.Layout.ElementFor(key)!, TrayManager.FindCell(key)!);
+                    Next(20);
+                    break;
+                case 20:
+                    CheckTooltip();
+                    _overflow!.Close();
                     _overflow = null;
                     SetCapacity(360);
                     Next(3);
@@ -284,8 +299,31 @@ sealed class OverflowHarness
                     break;
             }
         }
+
         catch (Exception ex) { Finish(ex); }
     }
+
+    private void OpenTooltip(FrameworkElement wrapper, ShellCell cell)
+    {
+        _tooltipForeground = GetForegroundWindow();
+        var origin = wrapper.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point());
+        for (int i = 0; i < 8; i++)
+            _tooltip.Update(cell, wrapper, new(origin.X + 2, origin.Y + 2), _theme.IsDark, false,
+                ex => throw new InvalidOperationException("tooltip opening failed", ex));
+        Require(_tooltip.Tip.IsOpen, "host did not open native tooltip");
+    }
+
+    private void CheckTooltip()
+    {
+        Require(_tooltip.Tip.IsLoaded && _tooltip.Tip.ActualWidth > 0 &&
+            _tooltip.Tip.ActualHeight > 26, "native multiline tooltip did not render");
+        Require(GetForegroundWindow() == _tooltipForeground, "tooltip stole foreground activation");
+        _tooltip.Hide();
+        Require(!_tooltip.Tip.IsOpen && _tooltip.Tip.PlacementTarget == null,
+            "tooltip did not detach on hide");
+    }
+
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
 
     private void CheckGeometry()
     {

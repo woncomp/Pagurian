@@ -47,6 +47,11 @@ sealed class CopilotSessionCell : SessionCell, IShellCellSimpleMode, IShellCellS
 
     public bool IsSimpleMode => _simple;
 
+    public override string? GetTooltip() => IsSimpleMode
+        ? $"{Session.Name}\nProject: {Session.ProjectName}\nStatus: {Session.Status} ({Session.ClientMarker ?? CopilotModule.ClientLabel(Session.Client)})\n" +
+            (string.IsNullOrWhiteSpace(Session.Cwd) ? "Working directory unavailable" : Session.Cwd)
+        : base.GetTooltip();
+
     // Only inactive aggregates compact: compact presentation has no status
     // surface, so Working/Blocked/Unknown must stay in their full cell.
     public bool CanUseSimpleMode => Session.Status is CopilotSessionStatus.Idle or CopilotSessionStatus.Done;

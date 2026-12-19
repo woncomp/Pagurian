@@ -31,6 +31,7 @@ public abstract class ShellCell
     protected Element View<TView>() where TView : Component =>
         new ComponentElement(typeof(TView), this);
 
+    /// <summary>Fallback for untagged cell regions. The host owns tooltip timing and rendering.</summary>
     public virtual string? GetTooltip() => null;
 
     protected internal virtual Billboard? CreateBillboard() => null;

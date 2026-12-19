@@ -8,7 +8,7 @@ must exactly match the running Pagurian host.
 Reference the package without deploying its runtime assembly:
 
 ```xml
-<PackageReference Include="Pagurian.Sdk" Version="[0.1.0-preview.2]">
+<PackageReference Include="Pagurian.Sdk" Version="[0.1.0-preview.3]">
   <ExcludeAssets>runtime</ExcludeAssets>
 </PackageReference>
 ```
@@ -36,6 +36,28 @@ Keep cell-specific state on the logical cell and call `NotifyChanged()` on the
 UI thread when it changes. Call `UseCell()` unconditionally from the view's
 `Render()` to subscribe to cell and theme changes, with automatic unsubscription.
 Shared domain models may retain their own events; subscribe using `UseEffect`.
+
+## Host-managed cell tooltips
+
+The host opens one native WinUI `ToolTip` after a ~400 ms cursor-polling dwell.
+While visible, moving between regions/cells switches immediately; content is
+read again on each poll. Clicks, leaving the cell, removal, and opening a
+billboard dismiss it. WinUI provides wrapping, theme, shadow and placement.
+
+Use `.CellTooltip(text)` on a `TextBlock` or `Border` to tag a region without
+creating a native pointer-service tooltip:
+
+```csharp
+TextBlock(projectName).CellTooltip(projectName)
+```
+
+For other native controls, use `.Set(control => CellTooltip.SetText(control, text))`.
+Null/empty region text falls back to `ShellCell.GetTooltip()`. Explicitly pass
+null when a retained element stops being a tooltip region (for example in
+Simple mode); the modifier clears its attached property on unmount as well.
+Nested regions prefer the topmost hit element. Untagged areas always use the
+whole-cell fallback. Do not use `.ToolTip()` inside tray cells: it creates a
+second, independently timed tooltip. Tooltips inside billboards are unaffected.
 
 ## Cell simple mode
 

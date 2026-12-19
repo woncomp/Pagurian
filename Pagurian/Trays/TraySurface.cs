@@ -40,6 +40,9 @@ internal sealed class TraySurface
     internal TrayLayoutSnapshot? Snapshot => _session.Snapshot;
     internal OverflowTraySession? Overflow => _overflow;
 
+    internal Microsoft.UI.Xaml.FrameworkElement? CellElement(string key, bool inOverflow) =>
+        inOverflow ? _overflow?.Layout.ElementFor(key) : _session.Layout.ElementFor(key);
+
     internal TaskbarInterop.RECT? OverflowArrowRect =>
         State == TrayWindowSessionState.Visible ? Snapshot?.OverflowArrowBoundsPx : null;
 
@@ -96,10 +99,6 @@ internal sealed class TraySurface
         State == TrayWindowSessionState.Visible && Snapshot is { } snapshot
             ? snapshot.Cells.Select(c => (c.Key, c.BoundsPx))
             : [];
-
-    // Physical bounds of this surface's display (tooltip edge flipping).
-    internal TaskbarInterop.RECT MonitorRect =>
-        DisplayTopology.Find(Key.DisplayKey) is { } display ? display.Rect : default;
 
     private TaskbarTrayPlacement.Surface? GetSurface()
     {

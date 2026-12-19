@@ -340,7 +340,8 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
   test window to check live probes, delayed snapshots and teardown without
   loading user settings or writing to the user log. The latter needs an
   interactive Windows desktop (`-BuildOnly` skips its UI run).
-- `TooltipWindow.cs`, `TaskbarInterop.cs` (all P/Invoke), `AppAssets.cs`
+- `CellTooltipController.cs` (host-opened native WinUI tooltip),
+  `TaskbarInterop.cs` (all P/Invoke), `AppAssets.cs`
   (application and module-fallback icon paths).
 
 ## Module contract essentials (Pagurian.Sdk)
@@ -406,10 +407,13 @@ public sealed class MyShell : Shell
   cross-process `SendMessage` — primary-only fallback only.
 - **Hover/click detection is cursor polling**, not XAML pointer events (the
   windows are NoActivate topmost overlays). Clicks are up→down edges of
-  `GetAsyncKeyState(VK_LBUTTON)`. XAML `.ToolTip()` doesn't fire either —
-  tooltips are real borderless windows (`TooltipWindow`) after a ~400 ms
-  dwell, flipped against the owning display's monitor rect (never the
-  primary origin — secondary displays can be negative-coordinate).
+  `GetAsyncKeyState(VK_LBUTTON)`. Cell tooltips use the same polling, opening
+  one real WinUI `ToolTip` after a ~400 ms dwell; switching regions/cells while
+  open is immediate. SDK `.CellTooltip(text)` tags TextBlock/Border regions,
+  otherwise `GetTooltip()` supplies the fallback. Never use `.ToolTip()` in
+  cells (it creates a second pointer-driven tooltip). WinUI owns wrapping,
+  theme and placement. Popup controls cannot change XamlRoot: discard the
+  closed instance when switching targets, especially tray/overflow surfaces.
 - **Theme comes from sampled taskbar pixels**, per tray surface, not app
   theme APIs.
 - **Message boxes**: Win32 `MessageBoxW` (`MessageBoxes.Show` in the Sdk).

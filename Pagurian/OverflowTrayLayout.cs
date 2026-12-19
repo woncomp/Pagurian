@@ -41,6 +41,8 @@ internal sealed class OverflowTrayLayout
         if (!_refs.TryGetValue(key, out var reference)) _refs[key] = reference = new();
         return reference;
     }
+    internal Microsoft.UI.Xaml.FrameworkElement? ElementFor(string key) =>
+        _refs.TryGetValue(key, out var reference) ? reference.Current : null;
 
     internal OverflowLayoutSnapshot? Measure(long version, TaskbarInterop.RECT windowBounds,
         double viewportWidthDip, double scrollOffsetDip, double windowScale)

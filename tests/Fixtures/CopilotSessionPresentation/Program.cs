@@ -663,6 +663,15 @@ sealed class Harness
             Require(Math.Abs(root.ActualWidth - metricWidth) < .5,
                 $"compact cell width ({root.ActualWidth}) does not match the Metrics cell ({metricWidth})");
             var labels = Descendants<XamlText>(root).ToArray();
+            Require(Descendants<FrameworkElement>(root).All(element =>
+                CellTooltip.GetText(element) == null && ToolTipService.GetToolTip(element) == null),
+                "compact cell has a region or second native tooltip");
+            var session = cell.Cell.GetType().GetProperty("Session")!.GetValue(cell.Cell)!;
+            var cwd = (string?)session.GetType().GetProperty("Cwd")!.GetValue(session);
+            var tip = cell.Cell.GetTooltip()!;
+            Require(tip.StartsWith($"{cell.Name}\nProject: {cell.Project}\nStatus: {cell.Status} (") &&
+                tip.EndsWith(string.IsNullOrWhiteSpace(cwd) ? "Working directory unavailable" : cwd),
+                "compact tooltip did not include name, project, status/client and cwd");
             Require(labels.Length == 3 && labels.Count(text => text.Text is "[" or "]") == 2,
                 "compact cell must render the project name and icon brackets");
             var project = labels.Single(text => text.Text == cell.Project);
@@ -725,6 +734,10 @@ sealed class Harness
             var project = labels.Single(text => text.Text == cell.Project);
             var projectPoint = project.TransformToVisual(root).TransformPoint(new Point());
             Require(projectPoint.Y + project.ActualHeight <= 49, "two-line cell exceeds taskbar slot");
+            Require(CellTooltip.GetText(project) == cell.Project,
+                "normal project caption has no host tooltip tag");
+            Require(Descendants<FrameworkElement>(root).All(element => ToolTipService.GetToolTip(element) == null),
+                "normal cell retained a competing WinUI tooltip");
             Require(project.TextWrapping == TextWrapping.NoWrap &&
                     project.TextTrimming == TextTrimming.CharacterEllipsis,
                 "project name does not use single-line character ellipsis");
@@ -741,6 +754,7 @@ sealed class Harness
             }
 
             var name = labels.Single(text => text.Text == cell.Name);
+            Require(CellTooltip.GetText(name) == cell.Name, "Large name line has no host tooltip tag");
             var namePoint = name.TransformToVisual(root).TransformPoint(new Point());
             Require(namePoint.Y >= projectPoint.Y + project.ActualHeight - 1,
                 "Large session title is not on the second row");

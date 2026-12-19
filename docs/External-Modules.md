@@ -32,7 +32,7 @@ External modules target the same runtime and Reactor version as the host:
 </PropertyGroup>
 
 <ItemGroup>
-  <PackageReference Include="Pagurian.Sdk" Version="[0.1.0-preview.2]">
+  <PackageReference Include="Pagurian.Sdk" Version="[0.1.0-preview.3]">
     <ExcludeAssets>runtime</ExcludeAssets>
   </PackageReference>
   <PackageReference Include="Microsoft.UI.Reactor" Version="0.1.0-preview.12">
@@ -77,7 +77,16 @@ Call `NotifyChanged()` on the UI thread for cell-state updates. Views call
 `UseCell()` in `Render()` to subscribe to cell and theme changes; domain-model
 subscriptions still use `UseEffect`. SDK preview.2 removes the former
 `ShellCellProps`, `ShellCellHandle` and delegate-based `AddCell` API. Rebuild
-preview.1 modules against the new contract before loading them in a preview.2 host.
+preview.1 modules against the new contract. All external modules must match the
+current preview.3 host exactly, including modules already built for preview.2.
+
+SDK preview.3 adds host-managed region tooltips: tag `TextBlock`/`Border`
+elements with `.CellTooltip(text)`; other native controls may set
+`CellTooltip.TextProperty` through `.Set(...)`. Null/empty region text uses the
+cell's `GetTooltip()` fallback. Pass null explicitly when a retained element
+stops being a region. The host polls hit targets and opens one native WinUI
+`ToolTip` (initial ~400 ms dwell, immediate switching once open). Do not use
+`.ToolTip()` inside cells; ordinary billboard/configuration tooltips are unchanged.
 
 ## Optional cell simple mode
 

@@ -57,7 +57,7 @@ Key naming decisions (final):
 | Project | Type | Responsibility |
 |---|---|---|
 | `Pagurian.Sdk` | class lib | All contracts (section 3); `TextMeasurement`; module asset resolver; `Logger`. Carries the `Microsoft.UI.Reactor` PackageReference (transitively flows to plugins). `[InternalsVisibleTo("Pagurian")]` hides infrastructure members from modules. |
-| `Pagurian` (host) | WinExe | Tray window container, taskbar injection/anchoring/blend sampling, theme derivation and broadcast, hover/click hit-test dispatch, Billboard placement, TooltipWindow, module loader, config file, `post` command + message pipe, unified Logger, tray icon and quit sequence. **Contains no concrete shell/cell logic.** |
+| `Pagurian` (host) | WinExe | Tray window container, taskbar injection/anchoring/blend sampling, theme derivation and broadcast, hover/click hit-test dispatch, Billboard placement, native WinUI tooltip controller, module loader, config file, `post` command + message pipe, unified Logger, tray icon and quit sequence. **Contains no concrete shell/cell logic.** |
 | `Pagurian.Modules.Hello` | class lib | Demo module: clock cell (two lines + 1s timer) + Hello World billboard. |
 | `Pagurian.Modules.Metrics` | class lib | `SystemMetricsTracker` + `SystemMetricsColors` + CPU/MEM shells + their billboards. |
 | `Pagurian.Modules.Copilot` | class lib | Hook JSON install/uninstall, per-run `%LOCALAPPDATA%\Pagurian\Copilot\` hook-event JSONL, session state machine, activator shell + dynamic SessionCells, session billboard, tooltip. |
@@ -267,8 +267,9 @@ config.
   ActualWidth read-back mechanism is unchanged.
 - **`TaskbarController`**: injection/anchoring/blend sampling kept as-is.
   Dispatch generalized — hit-testing is per cell (host private handle);
-  click -> `cell.OnClicked()`; hover dwell -> non-null `TooltipText` shows
-  the host's TooltipWindow. Billboard management is unified (the current
+  click -> `cell.OnClicked()`; hover dwell -> SDK `CellTooltip.Text` on the
+  hit element, or `cell.GetTooltip()` fallback, opens a host-owned WinUI
+  `ToolTip`. Only the host drives cell tooltip timing. Billboard management is unified (the current
   three parallel popup code paths — hello/session/metrics, ~150 lines —
   collapse into one): placed above the owner cell (below when the taskbar is
   at the screen top), physical-pixel rect hit-testing, outside-click
@@ -325,7 +326,7 @@ asset helper resolves relative to the module assembly location).
 `CopilotHookBridge.cs` is deleted.
 
 **Stays in host**: `TaskbarInterop`, `TaskbarDiagnostics` (generalized),
-`TooltipWindow`, `AppAssets` (tray icon only), all injection/anchoring/
+`CellTooltipController`, `AppAssets` (tray icon only), all injection/anchoring/
 sampling logic.
 
 ## 9. Implementation order

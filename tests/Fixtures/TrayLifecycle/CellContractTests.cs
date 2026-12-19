@@ -3,6 +3,8 @@ using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Pagurian.Sdk;
+using Pagurian;
+using Windows.Foundation;
 using static Microsoft.UI.Reactor.Factories;
 
 sealed class CellContractTests
@@ -39,11 +41,16 @@ sealed class CellContractTests
     internal sealed class TestCell : ShellCell
     {
         internal string Text = "initial";
+        internal string? RegionText = "region";
+        internal readonly List<FrameworkElement> Labels = [];
+        internal readonly List<FrameworkElement> Wrappers = [];
+        internal bool ThrowTooltip;
         internal int Mounts, Unmounts, Renders;
-        internal void Change() { Text = "changed"; NotifyChanged(); }
+        internal void Change() { Text = "changed"; RegionText = "changed region"; NotifyChanged(); }
+        internal void ClearRegion() { RegionText = null; NotifyChanged(); }
         internal void Show() => ShowBillboard();
         internal void Hide() => HideBillboard();
-        public override string? GetTooltip() => Text;
+        public override string? GetTooltip() => ThrowTooltip ? throw new InvalidOperationException("fixture") : Text;
         protected internal override Billboard? CreateBillboard() => new TestBillboard();
         public override Element CreateComponent() => View<TestView>();
     }
@@ -73,7 +80,13 @@ sealed class CellContractTests
                 cell.Mounts++;
                 return () => cell.Unmounts++;
             }, cell);
-            return TextBlock(cell.Text);
+            return Border(TextBlock(cell.Text)
+                    .CellTooltip(cell.RegionText)
+                    .HAlign(HorizontalAlignment.Left)
+                    .VAlign(VerticalAlignment.Top)
+                    .OnMountAdd(element => cell.Labels.Add(element)))
+                .Width(100).Height(48)
+                .OnMountAdd(element => cell.Wrappers.Add(element));
         }
     }
 
@@ -87,6 +100,7 @@ sealed class CellContractTests
     private readonly TestTheme _theme = new();
     private ReactorWindow _window = null!;
     private int _renders;
+    private readonly CellTooltipController _tooltip = new();
 
     internal void Start()
     {
@@ -125,6 +139,7 @@ sealed class CellContractTests
     {
         Require(_cell.Mounts == 2 && _theme.Subscribers == 2, "one cell did not mount two independent views");
         _renders = _cell.Renders;
+        CheckTooltips();
         _cell.Change();
         Require(_cell.GetTooltip() == "changed", "tooltip did not read current cell state");
     }
@@ -132,13 +147,21 @@ sealed class CellContractTests
     internal void FlipTheme()
     {
         Require(_cell.Renders >= _renders + 2, "NotifyChanged did not rerender both views");
+        Require(_cell.Labels.All(label => CellTooltip.GetText(label) == "changed region"),
+            "tooltip region did not update during reconciliation");
         _renders = _cell.Renders;
         _theme.Flip();
+        _cell.ClearRegion();
     }
 
     internal void Close()
     {
         Require(_cell.Renders >= _renders + 2, "theme change did not rerender both views");
+        Require(_cell.Labels.All(label => CellTooltip.GetText(label) == null),
+            "clearing tooltip region left stale text");
+        Require(CellTooltipController.Resolve(_cell, _cell.Wrappers[0], PointIn(_cell.Labels[0]))?.Text == "changed",
+            "cleared region did not fall back to cell tooltip");
+        _tooltip.Hide();
         _window.Close();
     }
 
@@ -149,8 +172,79 @@ sealed class CellContractTests
         _cell.Change();
         _theme.Flip();
         Require(_cell.Renders == _renders, "unmounted cell view rerendered");
+        Require(_cell.Labels.All(label => CellTooltip.GetText(label) == null),
+            "tooltip region retained data after unmount");
         Console.WriteLine("Persistent cell contract passed: ownership, callbacks, removal, two live views, changes and teardown.");
+        Console.WriteLine("Cell tooltip contract passed: tag reconciliation, hit testing, fallback, dwell, retargeting, suppression and failures.");
     }
+
+    private static Point PointIn(FrameworkElement element) =>
+        element.TransformToVisual(null).TransformPoint(new Point(2, 2));
+
+    private void CheckTooltips()
+    {
+        var wrapper = _cell.Wrappers[0];
+        var label = _cell.Labels[0];
+        var point = PointIn(label);
+        Require(CellTooltip.GetText(label) == "region", "tooltip tag was not mounted");
+        Require(Microsoft.UI.Xaml.Controls.ToolTipService.GetToolTip(label) == null,
+            "region created a second native tooltip");
+        Require(CellTooltipController.Resolve(_cell, wrapper, point)?.Target == label,
+            "tagged label did not win the tooltip hit test");
+        var fallbackPoint = wrapper.TransformToVisual(null).TransformPoint(new Point(90, 40));
+        CellTooltip.SetText(wrapper, "outer");
+        Require(CellTooltipController.Resolve(_cell, wrapper, point)?.Text == "region" &&
+            CellTooltipController.Resolve(_cell, wrapper, fallbackPoint)?.Text == "outer",
+            $"nested region: label={CellTooltipController.Resolve(_cell, wrapper, point)?.Text}, " +
+                $"blank={CellTooltipController.Resolve(_cell, wrapper, fallbackPoint)?.Text}");
+        CellTooltip.SetText(wrapper, null);
+        Require(CellTooltipController.Resolve(_cell, wrapper, fallbackPoint)?.Text == "initial",
+            "untagged area lost the whole-cell fallback");
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_window.NativeWindow);
+        var screen = new TaskbarInterop.POINT { X = (int)Math.Round(point.X * wrapper.XamlRoot.RasterizationScale),
+            Y = (int)Math.Round(point.Y * wrapper.XamlRoot.RasterizationScale) };
+        Require(ClientToScreen(hwnd, ref screen), "fixture screen coordinate unavailable");
+        var converted = CellTooltipController.CursorInRoot(hwnd, wrapper, screen)!.Value;
+        Require(Math.Abs(converted.X - point.X) <= 1 && Math.Abs(converted.Y - point.Y) <= 1,
+            "screen to root DPI conversion changed the hit point");
+        void Update(FrameworkElement owner, Point cursor, bool suppressed = false) =>
+            _tooltip.Update(_cell, owner, cursor, true, suppressed, ex => throw ex);
+        for (int i = 0; i < 7; i++) Update(wrapper, point);
+        Require(!_tooltip.Tip.IsOpen, "tooltip opened before dwell");
+        Update(wrapper, point);
+        Require(_tooltip.Tip.IsOpen && Equals(_tooltip.Tip.Content, "region"),
+            "tooltip did not open at dwell");
+        Update(wrapper, fallbackPoint);
+        Require(_tooltip.Tip.IsOpen && Equals(_tooltip.Tip.Content, "initial") &&
+            _tooltip.Tip.PlacementTarget == wrapper, "region switch did not immediately show fallback");
+        _tooltip.Update(new TestCell { Text = "other cell" }, wrapper, fallbackPoint, true, false, ex => throw ex);
+        Require(_tooltip.Tip.IsOpen && Equals(_tooltip.Tip.Content, "other cell"),
+            "switching logical cells restarted dwell");
+        Update(_cell.Wrappers[1], PointIn(_cell.Labels[1]));
+        Require(_tooltip.Tip.IsOpen && _tooltip.Tip.PlacementTarget == _cell.Labels[1],
+            "second live view did not retarget immediately");
+        Update(wrapper, point, suppressed: true);
+        Require(!_tooltip.Tip.IsOpen && Microsoft.UI.Xaml.Controls.ToolTipService.GetToolTip(wrapper) == null &&
+            Microsoft.UI.Xaml.Controls.ToolTipService.GetToolTip(_cell.Labels[1]) == null,
+            "click/billboard suppression left a tooltip registered");
+        for (int i = 0; i < 8; i++) Update(wrapper, fallbackPoint);
+        _cell.Text = "live fallback";
+        Update(wrapper, fallbackPoint);
+        Require(Equals(_tooltip.Tip.Content, "live fallback"), "visible fallback did not refresh");
+        _tooltip.Update(null, null, default, false, false, ex => throw ex);
+        Require(!_tooltip.Tip.IsOpen, "leaving/removing cell did not hide tooltip");
+        _cell.ThrowTooltip = true;
+        int failures = 0;
+        for (int i = 0; i < 20; i++)
+            _tooltip.Update(_cell, wrapper, fallbackPoint, true, false, _ => failures++);
+        Require(failures == 1 && !_tooltip.Tip.IsOpen, "tooltip exception retried or left stale popup");
+        _cell.ThrowTooltip = false;
+        _cell.Text = "initial";
+        _tooltip.Hide();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint hwnd, ref TaskbarInterop.POINT point);
 
     private static void Require(bool condition, string message)
     {

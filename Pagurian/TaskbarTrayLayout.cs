@@ -56,6 +56,8 @@ internal sealed class TaskbarTrayLayout
         if (!_refs.TryGetValue(key, out var reference)) _refs[key] = reference = new();
         return reference;
     }
+    internal Microsoft.UI.Xaml.FrameworkElement? ElementFor(string key) =>
+        _refs.TryGetValue(key, out var reference) ? reference.Current : null;
     internal void ApplyRequests(TrayPresentationPlan plan)
     {
         foreach (var request in plan.Requests)

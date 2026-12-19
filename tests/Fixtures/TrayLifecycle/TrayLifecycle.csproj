@@ -19,5 +19,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../../Pagurian/TaskbarSystemArea.cs;../../../Pagurian/TaskbarSystemAreaObserver.cs;../../../Pagurian/TaskbarClockAutomation.cs" LinkBase="Host" />
+    <Compile Include="../../../Pagurian/CellTooltipController.cs" LinkBase="Host" />
   </ItemGroup>
 </Project>

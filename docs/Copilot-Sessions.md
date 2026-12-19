@@ -383,6 +383,17 @@ basename, and tail-ellipsizes that basename. Restoring Normal mode returns to
 the configured Medium or Large presentation; the separate Copilot SDK shell
 does not compact.
 
+All tray-cell tooltips are host-managed native WinUI tooltips, with one
+~400 ms initial dwell and immediate region/cell switching while visible.
+Large cells tag the project caption (full project name) and session-name line
+(full session name); Medium cells tag the project line. Other normal-cell
+areas use the full session name and cwd. Narrow cells have no region tags:
+hovering anywhere shows session name, project, status/client, and cwd together.
+Missing cwd displays `Working directory unavailable`. Region text is refreshed
+on view reconciliation; the host reads the current fallback while hovering.
+The cell view never registers independent `.ToolTip()` labels. Billboard
+tooltips remain ordinary WinUI tooltips.
+
 The billboard has a 600-DIP width and 640-DIP content ceiling with a bounded
 scroll viewport below the header. Its overview/header uses aggregate status.
 Its session tree is a selectable single-line list: each row reuses the tray
