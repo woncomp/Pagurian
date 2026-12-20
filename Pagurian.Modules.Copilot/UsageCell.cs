@@ -42,7 +42,12 @@ class UsageCellView : ShellFaceView<UsageCell>
             category is { IsUnlimited: false, UsedPercentage: { } value } ? Math.Clamp(value, 0, 100) : (double?)null;
         var highContrast = scheme == ColorScheme.HighContrast;
         var tint = UsageTint.BrushFor(model.Pace.RoundedBalance, Theme.IsDark, highContrast);
+        var percentageForeground = highContrast ? tint : Theme.TextBrush;
         var percentageText = percent is not null ? category!.PercentageText : "--";
+        Element indicator = model.Schedule.TrayStyle == CopilotUsageTrayStyle.Emoji
+            ? new UsageEmojiElement().Set(UsageBalanceEmoji.For(model.Pace.RoundedBalance))
+                .AccessibilityHidden()
+            : new UsagePulseElement().Set(pulse => pulse.Tint = tint).AccessibilityHidden();
         return Border(FlexColumn(
                 Progress(percent ?? 0).Height(3).Margin(0, 0, 0, 2)
                     .Set(bar =>
@@ -54,13 +59,79 @@ class UsageCellView : ShellFaceView<UsageCell>
                                 ? Windows.UI.Color.FromArgb(255, 72, 72, 72)
                                 : Windows.UI.Color.FromArgb(255, 214, 214, 214));
                     }),
-                new UsagePulseElement().Set(pulse => pulse.Tint = tint).AccessibilityHidden(),
+                indicator,
                 TextBlock(percentageText)
                     .FontSize(12).TextAlignment(TextAlignment.Center)
-                    .Foreground(highContrast ? tint : Theme.TextBrush))
+                    .Foreground(percentageForeground))
                 .VerticalAlignment(VerticalAlignment.Center))
             .Padding(6, 0, 6, 0)
             .AutomationName($"Credits used {percentageText}. {model.Pace.BalanceText}");
+    }
+}
+
+internal static class UsageBalanceEmoji
+{
+    internal static string For(int? roundedBalance)
+    {
+        if (roundedBalance is not { } balance) return "?";
+        return Math.Clamp(balance, -6, 6) switch
+        {
+            -6 => "😭",
+            -5 or -4 => "😢",
+            -3 or -2 => "☹️",
+            -1 => "😑",
+            0 => "😐",
+            1 => "😏",
+            2 or 3 => "😊",
+            4 or 5 => "😄",
+            6 => "😆",
+            _ => throw new InvalidOperationException("Clamped Copilot usage balance is outside the emoji map."),
+        };
+    }
+}
+
+internal sealed record UsageEmojiElement : Element
+{
+    internal Action<UsageEmoji>[] Setters { get; init; } = [];
+    static UsageEmojiElement() => ControlRegistry.Register<UsageEmojiElement, UsageEmoji>(
+        static () => new DescriptorHandler<UsageEmojiElement, UsageEmoji>(
+            new ControlDescriptor<UsageEmojiElement, UsageEmoji> { GetSetters = static e => e.Setters }));
+    internal UsageEmojiElement Set(string emoji) =>
+        this with { Setters = [control => control.Emoji = emoji] };
+}
+
+internal sealed class UsageEmoji : Panel
+{
+    internal const double GlyphFontSize = 16;
+    private readonly Microsoft.UI.Xaml.Controls.TextBlock _lineMeasure = new() { Text = "100%", FontSize = 12 };
+    private readonly Microsoft.UI.Xaml.Controls.TextBlock _emoji = new()
+    {
+        FontFamily = new FontFamily("Segoe UI Emoji"),
+        FontSize = GlyphFontSize,
+        TextAlignment = TextAlignment.Center,
+    };
+
+    internal string Emoji { set => _emoji.Text = value; }
+    internal Microsoft.UI.Xaml.Controls.TextBlock EmojiText => _emoji;
+
+    public UsageEmoji() => Children.Add(_emoji);
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        _lineMeasure.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        _emoji.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return new Size(Math.Max(32, _lineMeasure.DesiredSize.Width), _lineMeasure.DesiredSize.Height);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var size = _emoji.DesiredSize;
+        _emoji.Arrange(new Rect(
+            (finalSize.Width - size.Width) / 2,
+            (finalSize.Height - size.Height) / 2,
+            size.Width,
+            size.Height));
+        return finalSize;
     }
 }
 

@@ -775,6 +775,53 @@ sealed class Harness
             {
                 Require(SavedA.Pace.BalanceText == "You have a surplus of 7 days’ worth of credits.", "surplus label must retain integer beyond six");
                 CheckRenderedTint();
+                CheckTrayStylePicker(CopilotUsageTrayStyle.Pulse, Theme.IsDark, false);
+                var emojiRadio = Find<RadioButton>().Single(r =>
+                    AutomationProperties.GetAutomationId(r) == "UsageTrayStyleEmoji");
+                emojiRadio.IsChecked = true;
+            });
+            Step(() =>
+            {
+                Require(Dirty && SavedA.Schedule.TrayStyle == CopilotUsageTrayStyle.Pulse,
+                    "selecting Emoji radio must update draft before Save");
+                CheckTrayStylePicker(CopilotUsageTrayStyle.Emoji, Theme.IsDark, false);
+                Save();
+            });
+            Step(() =>
+            {
+                Require(!Dirty && SavedA.Schedule.TrayStyle == CopilotUsageTrayStyle.Emoji,
+                    "saving Emoji radio did not apply to tray cell");
+                CheckCellLayout();
+                CheckRenderedTint();
+            });
+            CaptureStep("07-surplus-emoji");
+            Step(() =>
+            {
+                var pulseRadio = Find<RadioButton>().Single(r =>
+                    AutomationProperties.GetAutomationId(r) == "UsageTrayStylePulse");
+                pulseRadio.IsChecked = true;
+            });
+            Step(() =>
+            {
+                Require(Dirty && SavedA.Schedule.TrayStyle == CopilotUsageTrayStyle.Emoji,
+                    "selecting Pulse radio must stay in draft until Save");
+                Revert();
+            });
+            Step(() =>
+            {
+                Require(!Dirty && SavedA.Schedule.TrayStyle == CopilotUsageTrayStyle.Emoji,
+                    "reverting tray style draft did not keep saved Emoji");
+                var pulseRadio = Find<RadioButton>().Single(r =>
+                    AutomationProperties.GetAutomationId(r) == "UsageTrayStylePulse");
+                pulseRadio.IsChecked = true;
+            });
+            Step(() => Save());
+            Step(() =>
+            {
+                Require(SavedA.Schedule.TrayStyle == CopilotUsageTrayStyle.Pulse,
+                    "saving Pulse radio did not restore pulse tray cell");
+                CheckCellLayout();
+                CheckRenderedTint();
             });
             CaptureStep("07-surplus-green");
             Step(() =>
@@ -1018,17 +1065,104 @@ sealed class Harness
         catch (ElementNotEnabledException) { }
         catch (COMException exception) when (exception.HResult == unchecked((int)0x80040200)) { }
         Require(before == Draft?.GetRawText(), "outside date accepted automation toggle");
-        var pulse = Descendants<UsagePulse>(CellRoot!).Single();
+        CheckEmojiMapping();
+        CheckTrayStylePicker(CopilotUsageTrayStyle.Pulse, Theme.IsDark, false);
+        CheckCellLayout();
+        _calendarWidth = CalendarGrid.ActualWidth;
+    }
+
+    private void CheckCellLayout()
+    {
+        var metricsPercent = Descendants<XamlText>(MetricsRoot!).Single(t => t.Text == "100%");
         var usageLabel = Descendants<XamlText>(CellRoot!).Single(t => t.Text.EndsWith('%'));
         var metricsLabel = Descendants<XamlText>(MetricsRoot!).Single(t => t.Text == "CPU");
+        var usageGauge = Descendants<ProgressBar>(CellRoot!).Single();
+        var metricsGauge = Descendants<ProgressBar>(MetricsRoot!).Single();
         var usageBottom = usageLabel.TransformToVisual(CellRoot).TransformPoint(new()).Y + usageLabel.ActualHeight;
         var metricsBottom = metricsLabel.TransformToVisual(MetricsRoot).TransformPoint(new()).Y + metricsLabel.ActualHeight;
+        var usageGaugeY = usageGauge.TransformToVisual(CellRoot).TransformPoint(new()).Y;
+        var metricsGaugeY = metricsGauge.TransformToVisual(MetricsRoot).TransformPoint(new()).Y;
         Require(Math.Abs(usageBottom - metricsBottom) < 0.6, $"bottom baseline differs: {usageBottom}/{metricsBottom}");
-        Require(pulse.VisibleBounds.Height > 12, "pulse not enlarged above original 7.68 DIP visible height");
+        Require(Math.Abs(usageGaugeY - metricsGaugeY) < 0.1,
+            $"top bar moved relative to the original cell layout: {usageGaugeY:F2}/{metricsGaugeY:F2}");
+        if (SavedA.Schedule.TrayStyle == CopilotUsageTrayStyle.Emoji)
+        {
+            var emoji = Descendants<UsageEmoji>(CellRoot!).Single();
+            var emojiText = emoji.EmojiText;
+            Require(emoji.ActualWidth >= 32 &&
+                Math.Abs(emoji.ActualHeight - metricsPercent.ActualHeight) < 0.1 &&
+                emoji.Clip is null &&
+                emojiText.FontSize == UsageEmoji.GlyphFontSize &&
+                emojiText.FontFamily.Source == "Segoe UI Emoji",
+                $"tray emoji does not fit the original icon slot: {emoji.ActualWidth:F2}x{emoji.ActualHeight:F2} DIP");
+            Console.WriteLine($"Cell (Emoji): slot {emoji.ActualWidth:F2}x{emoji.ActualHeight:F2} DIP, glyph {emojiText.ActualWidth:F2}x{emojiText.ActualHeight:F2} DIP; top bars Usage={usageGaugeY:F2}, Metrics={metricsGaugeY:F2}; bottoms Usage={usageBottom:F2}, Metrics={metricsBottom:F2}. RasterizationScale={Root.XamlRoot.RasterizationScale}");
+        }
+        else
+        {
+            var pulse = Descendants<UsagePulse>(CellRoot!).Single();
+            Require(pulse.VisibleBounds.Height > 12, "pulse not enlarged above original 7.68 DIP visible height");
+            Console.WriteLine($"Cell (Pulse): visible pulse {pulse.VisibleBounds.Width:F2}x{pulse.VisibleBounds.Height:F2} DIP; top bars Usage={usageGaugeY:F2}, Metrics={metricsGaugeY:F2}; bottoms Usage={usageBottom:F2}, Metrics={metricsBottom:F2}. RasterizationScale={Root.XamlRoot.RasterizationScale}");
+        }
         Require(usageBottom <= 48, "usage baseline clips outside taskbar slot");
-        Require(Descendants<ProgressBar>(CellRoot!).Single().ActualHeight == 3, "top gauge not 3 DIP");
-        Console.WriteLine($"Cell: visible pulse {pulse.VisibleBounds.Width:F2}x{pulse.VisibleBounds.Height:F2} DIP; bottoms Usage={usageBottom:F2}, Metrics={metricsBottom:F2}. RasterizationScale={Root.XamlRoot.RasterizationScale}");
-        _calendarWidth = CalendarGrid.ActualWidth;
+        Require(usageGauge.ActualHeight == 3, "top gauge not 3 DIP");
+    }
+
+    private void CheckTrayStylePicker(CopilotUsageTrayStyle expectedStyle, bool dark, bool highContrast)
+    {
+        var pulseRadio = Find<RadioButton>().Single(r =>
+            AutomationProperties.GetAutomationId(r) == "UsageTrayStylePulse");
+        var emojiRadio = Find<RadioButton>().Single(r =>
+            AutomationProperties.GetAutomationId(r) == "UsageTrayStyleEmoji");
+        Require(pulseRadio.IsChecked == (expectedStyle == CopilotUsageTrayStyle.Pulse) &&
+            emojiRadio.IsChecked == (expectedStyle == CopilotUsageTrayStyle.Emoji),
+            "tray style radio checked state does not match draft");
+        var pulsePreview = Descendants<UsageTrayPulsePreview>(pulseRadio).Single();
+        Require(pulsePreview.Items.Count == 13, "pulse preview must show all 13 levels from -6 to +6");
+        for (var i = 0; i < 13; i++)
+        {
+            var (pulse, balance) = pulsePreview.Items[i];
+            Require(balance == i - 6, "pulse preview must be ordered from -6 to +6");
+            var icon = Descendants<BitmapIcon>(pulse).Single();
+            var expected = UsageTint.BrushFor(balance, dark, highContrast);
+            if (highContrast)
+                Require(ReferenceEquals(icon.Foreground, expected), "HC pulse preview must use system brush");
+            else
+                Require(((SolidColorBrush)icon.Foreground).Color == ((SolidColorBrush)expected).Color,
+                    $"pulse preview tint wrong at balance {balance}");
+        }
+        var emojiPreview = Descendants<UsageTrayEmojiPreview>(emojiRadio).Single();
+        Require(emojiPreview.Items.Count == 13, "emoji preview must show all 13 levels from -6 to +6");
+        for (var i = 0; i < 13; i++)
+        {
+            var (text, balance) = emojiPreview.Items[i];
+            Require(balance == i - 6 && text.Text == UsageBalanceEmoji.For(balance) &&
+                text.FontSize == UsageEmoji.GlyphFontSize &&
+                text.FontFamily.Source == "Segoe UI Emoji",
+                $"emoji preview wrong at balance {balance}");
+        }
+        Require(pulsePreview.ActualWidth > 0 && emojiPreview.ActualWidth > 0 &&
+            pulsePreview.ActualHeight < 48 && emojiPreview.ActualHeight < 48,
+            "tray style preview must stay on a single row");
+        var calendar = Find<FrameworkElement>().Single(e =>
+            AutomationProperties.GetAutomationId(e) == "UsageCalendarSection");
+        var picker = Find<FrameworkElement>().Single(e =>
+            AutomationProperties.GetAutomationId(e) == "UsageTrayStyleSection");
+        var calendarBottom = calendar.TransformToVisual(Root).TransformPoint(new()).Y + calendar.ActualHeight;
+        var pickerTop = picker.TransformToVisual(Root).TransformPoint(new()).Y;
+        Require(pickerTop >= calendarBottom - 0.1,
+            $"tray indicator picker must appear below the calendar: pickerTop={pickerTop:F2}, calendarBottom={calendarBottom:F2}");
+    }
+
+    private void CheckEmojiMapping()
+    {
+        var expected = new[] { "😭", "😢", "😢", "☹️", "☹️", "😑", "😐",
+            "😏", "😊", "😊", "😄", "😄", "😆" };
+        for (var balance = -6; balance <= 6; balance++)
+            Require(UsageBalanceEmoji.For(balance) == expected[balance + 6],
+                $"balance {balance} has the wrong tray emoji");
+        Require(UsageBalanceEmoji.For(-20) == expected[0] &&
+            UsageBalanceEmoji.For(20) == expected[^1], "tray emoji must saturate outside ±6");
+        Require(UsageBalanceEmoji.For(null) == "?", "unavailable balance must not appear on track");
     }
 
     private Microsoft.UI.Xaml.Controls.Grid CalendarGrid => Find<Microsoft.UI.Xaml.Controls.Grid>()
@@ -1340,14 +1474,31 @@ sealed class Harness
     private void CheckRenderedTint()
     {
         var expected = UsageTint.ColorFor(SavedA.Pace.RoundedBalance, Theme.IsDark);
-        var icon = Descendants<Microsoft.UI.Xaml.Controls.BitmapIcon>(CellRoot!).Single();
-        Require(((SolidColorBrush)icon.Foreground).Color == expected, "pulse tint disagrees with displayed rounded balance");
+        if (SavedA.Schedule.TrayStyle == CopilotUsageTrayStyle.Emoji)
+        {
+            var emoji = Descendants<UsageEmoji>(CellRoot!).Single().EmojiText;
+            Require(emoji.Text == UsageBalanceEmoji.For(SavedA.Pace.RoundedBalance),
+                "tray emoji disagrees with rounded balance");
+        }
+        else
+        {
+            var icon = Descendants<Microsoft.UI.Xaml.Controls.BitmapIcon>(CellRoot!).Single();
+            Require(((SolidColorBrush)icon.Foreground).Color == expected,
+                "pulse tint disagrees with displayed rounded balance");
+        }
         var axis = Find<UsageAxis>().Single();
         var bookmark = Descendants<Microsoft.UI.Xaml.Shapes.Polygon>(axis).Single();
         Require(((SolidColorBrush)bookmark.Fill).Color == expected, "bookmark tint disagrees with pulse");
         var card = (FrameworkElement)axis.Parent;
         var sentence = Descendants<XamlText>(card).Single(t => t.Text == SavedA.Pace.BalanceText);
         CheckLeadingPulse(card, sentence, SavedA.Pace.RoundedBalance);
+        var cardEmoji = Descendants<XamlText>(card).Single(t =>
+            AutomationProperties.GetAutomationId(t) == "UsagePaceEmoji");
+        Require(cardEmoji.Text == UsageBalanceEmoji.For(SavedA.Pace.RoundedBalance) &&
+            cardEmoji.FontFamily.Source == "Segoe UI Emoji" &&
+            cardEmoji.TransformToVisual(card).TransformPoint(new()).X >
+                sentence.TransformToVisual(card).TransformPoint(new()).X,
+            "billboard pace card must always show the trailing balance emoji");
         Require(((SolidColorBrush)axis.UsedLabel.Foreground).Color == expected, "Used label tint disagrees with pulse");
     }
 

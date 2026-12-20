@@ -37,6 +37,26 @@ next UTC month's first day and are explicitly **estimated**.
 The Used Percentage card compares elapsed workdays with Credits consumption.
 Balance is elapsed days minus used fraction times total working days, rounded
 midpoint-away-from-zero. The same integer drives the card and pulse tint.
+Settings and Billboard pulse colors use opaque blue at rounded zero (the same
+blue in Light and Dark), red behind, and green ahead; only color saturates at
+six days. Nonzero colors blend from the theme's neutral color, never from blue;
+unavailable remains neutral. Their balance sentences share a leading tinted
+pulse icon, and the Billboard's Used Percentage card always shows the matching
+color balance emoji on the right side of the balance row regardless of the tray
+indicator setting. The Settings tooltip previews all 13 colors from +6 through
+zero to -6, followed by Surplus, On track, and Over budget explanations. High
+Contrast retains system colors rather than the ordinary palette.
+
+The tray cell supports two indicator styles stored under `settings.trayStyle`
+(`"pulse"` by default, or `"emoji"`), selectable from two radio options in
+Settings that each preview all 13 levels from -6 to +6 on a single row:
+- **Pulse (default)**: the tinted monochrome pulse icon.
+- **Emoji**: a 16-DIP, color-rendered Segoe UI Emoji centered in the same layout
+  slot without moving the top bar or bottom percentage (-6 😭, -5/-4 😢,
+  -3/-2 ☹️, -1 😑, 0 😐, +1 😏, +2/+3 😊, +4/+5 😄, +6 😆; saturating at ±6,
+  or `?` when unavailable).
+The top taskbar gauge and bottom percentage still mean Credits used.
+
 The Usage configuration also exposes Copilot account details in a collapsible
 Account section, collapsed by default. When the shared CLI login is available,
 its header keeps **Account** on the left, shows the signed-in account on the
@@ -44,15 +64,7 @@ right, and omits the Login button.
 The expanded details contain only the status, host, authentication type, and
 the login action when authentication is unavailable; the signed-in login is
 not repeated in a nested card.
-opaque blue at rounded zero (the same blue in Light and Dark), red behind,
-green ahead; only color saturates at six days. Nonzero colors still blend from
-the theme's neutral color, never from blue; unavailable remains neutral.
-Settings and Billboard balance sentences share a leading tinted pulse icon.
-The Settings tooltip previews all 13 colors from +6 through zero to -6, followed
-by Surplus, On track, and Over budget explanations. High Contrast retains system
-colors rather than the ordinary palette.
 At reset the comparison stays unavailable until a fresh-cycle quota arrives.
-The top taskbar gauge and bottom percentage still mean Credits used.
 
 ## Copilot Usage history
 

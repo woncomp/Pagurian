@@ -85,13 +85,21 @@ class UsageConfiguration : ShellConfiguration
         }, theme);
         UseEffect(() => model.ApplySettings(Settings), model, Settings?.GetRawText());
 
+        var highContrast = scheme == ColorScheme.HighContrast;
         return FlexColumn(
             CopilotAccountPanel.AccountSection(model.State,
                     injected?.Login ?? CopilotModule.Instance.Usage.Login)
                 .Margin(0, 8, 0, 0),
             UsageCalendarView.Render(model.Pace, date =>
                 SetSettings(model.Schedule.Toggle(date).Write(Settings)),
-                theme.IsDark, scheme == ColorScheme.HighContrast)
+                theme.IsDark, highContrast)
+                .Margin(0, 16, 0, 0),
+            UsageTrayStylePicker.Render(
+                    InstanceId,
+                    model.Schedule.TrayStyle,
+                    style => SetSettings(model.Schedule.WithTrayStyle(style).Write(Settings)),
+                    theme.IsDark,
+                    highContrast)
                 .Margin(0, 16, 0, 0));
     }
 }

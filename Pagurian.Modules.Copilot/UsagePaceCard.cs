@@ -22,9 +22,24 @@ internal sealed class UsagePaceCard : Component<UsagePaceCardProps>
     public override Element Render()
     {
         var p = Props;
+        var balanceRow = Grid([GridSize.Star(), GridSize.Auto], [GridSize.Auto],
+                UsageBalanceLabel.Render(p.Pace, p.Dark, p.HighContrast)
+                    .VerticalAlignment(VerticalAlignment.Center)
+                    .Grid(column: 0),
+                TextBlock(UsageBalanceEmoji.For(p.Pace.RoundedBalance))
+                    .FontFamily(new FontFamily("Segoe UI Emoji"))
+                    .FontSize(20)
+                    .HorizontalAlignment(HorizontalAlignment.Right)
+                    .VerticalAlignment(VerticalAlignment.Center)
+                    .AutomationId("UsagePaceEmoji")
+                    .AccessibilityHidden()
+                    .Grid(column: 1)) with
+            {
+                ColumnSpacing = 8,
+            };
         return Border(VStack(8,
                 BodyStrong("Used Percentage").HeadingLevel(AutomationHeadingLevel.Level2),
-                UsageBalanceLabel.Render(p.Pace, p.Dark, p.HighContrast),
+                balanceRow,
                 new UsageAxisElement().Set(axis => axis.Update(p.Pace, p.Dark, p.HighContrast))))
             .Padding(12).CornerRadius(8)
             .Background(p.HighContrast ? ReactorTheme.Ref("SystemColorWindowColorBrush")

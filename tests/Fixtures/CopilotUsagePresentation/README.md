@@ -25,6 +25,10 @@ Other probes cover raw/endpoint marker coordinates, label clamping,
 long/scaled labels, Sunday-first padding, measured equal calendar columns,
 stable content width on toggles/parent growth/month labels, two reserved text
 rows and temporal states (including disabled dates), shared draft tint/saturation,
+the Settings tray-indicator radio picker (single-row -6..+6 previews for both
+tinted pulse icons and color emojis, plus draft/Save/Revert), both tray cell
+modes (default tinted pulse and 16-DIP Segoe UI Emoji with unavailable `?` and
+±6 saturation) with unchanged top-bar position and bottom-label baseline,
 estimated cycles, zero workdays, day/reset observation, and the Metrics
 12-DIP-label baseline in a 48-DIP cell.
 The isolated Usage billboard also exercises the final History bar chart
@@ -58,7 +62,7 @@ Rich balance and disabled-date tooltips are opened in controlled native
 `ToolTip` wrappers with the production content, not simulated with a second
 window. Tests check the whole-row hit area, accessible help, legend colors,
 effective Settings theme changes, and open-tooltip disposal on unmount.
-The balance labels reuse the tinted pulse silhouette. Palette checks cover
+Settings and Billboard balance labels reuse the tinted pulse silhouette. Palette checks cover
 opaque blue only at rounded zero, neutral unavailable text, unchanged nonzero
 ramps, the 13-square +6-to-minus-6 preview, and Surplus/On track/Over budget
 legend ordering. Both Settings and Billboard leading icons are checked for

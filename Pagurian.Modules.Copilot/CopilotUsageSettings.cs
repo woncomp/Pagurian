@@ -4,15 +4,26 @@ using System.Text.Json.Nodes;
 
 namespace Pagurian.Modules.Copilot;
 
+internal enum CopilotUsageTrayStyle
+{
+    Pulse,
+    Emoji,
+}
+
 // Only exceptions to Monday-Friday are persisted; dates never recur.
 internal sealed class CopilotUsageSettings
 {
     public const string PropertyName = "workdayOverrides";
+    public const string TrayStylePropertyName = "trayStyle";
     private readonly Dictionary<DateOnly, bool> _overrides;
-    public static CopilotUsageSettings Default { get; } = new([]);
+    public CopilotUsageTrayStyle TrayStyle { get; }
+    public static CopilotUsageSettings Default { get; } = new([], CopilotUsageTrayStyle.Pulse);
 
-    private CopilotUsageSettings(Dictionary<DateOnly, bool> overrides) =>
+    private CopilotUsageSettings(Dictionary<DateOnly, bool> overrides, CopilotUsageTrayStyle trayStyle)
+    {
         _overrides = overrides;
+        TrayStyle = trayStyle;
+    }
 
     public static bool DefaultWorkday(DateOnly date) =>
         date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
@@ -28,8 +39,11 @@ internal sealed class CopilotUsageSettings
             copy.Remove(date);
         else
             copy[date] = next;
-        return new(copy);
+        return new(copy, TrayStyle);
     }
+
+    public CopilotUsageSettings WithTrayStyle(CopilotUsageTrayStyle trayStyle) =>
+        trayStyle == TrayStyle ? this : new(new Dictionary<DateOnly, bool>(_overrides), trayStyle);
 
     public static CopilotUsageSettings Read(JsonElement? settings, Action<string> warn)
     {
@@ -40,30 +54,58 @@ internal sealed class CopilotUsageSettings
             warn("Copilot Usage settings must be an object; using weekday defaults.");
             return Default;
         }
-        if (!settings.Value.TryGetProperty(PropertyName, out var values))
-            return Default;
-        if (values.ValueKind != JsonValueKind.Object)
-        {
-            warn("Copilot Usage workdayOverrides must be an object; using weekday defaults.");
-            return Default;
-        }
+        var trayStyle = ReadTrayStyle(settings.Value, warn);
         var result = new Dictionary<DateOnly, bool>();
-        foreach (var entry in values.EnumerateObject())
+        if (settings.Value.TryGetProperty(PropertyName, out var values))
         {
-            if (!DateOnly.TryParseExact(entry.Name, "yyyy-MM-dd",
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
-                entry.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            if (values.ValueKind != JsonValueKind.Object)
             {
-                // Do not log arbitrary configuration content.
-                warn("Ignoring malformed Copilot Usage date override; expected ISO date and boolean.");
-                continue;
+                warn("Copilot Usage workdayOverrides must be an object; using weekday defaults.");
             }
-            var work = entry.Value.GetBoolean();
-            result.Remove(date);
-            if (work != DefaultWorkday(date))
-                result[date] = work;
+            else
+            {
+                foreach (var entry in values.EnumerateObject())
+                {
+                    if (!DateOnly.TryParseExact(entry.Name, "yyyy-MM-dd",
+                            CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
+                        entry.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        // Do not log arbitrary configuration content.
+                        warn("Ignoring malformed Copilot Usage date override; expected ISO date and boolean.");
+                        continue;
+                    }
+                    var work = entry.Value.GetBoolean();
+                    result.Remove(date);
+                    if (work != DefaultWorkday(date))
+                        result[date] = work;
+                }
+            }
         }
-        return new(result);
+        return new(result, trayStyle);
+    }
+
+    private static CopilotUsageTrayStyle ReadTrayStyle(JsonElement settings, Action<string> warn)
+    {
+        if (!settings.TryGetProperty(TrayStylePropertyName, out var value))
+            return CopilotUsageTrayStyle.Pulse;
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            warn("Copilot Usage trayStyle must be a string; using pulse default.");
+            return CopilotUsageTrayStyle.Pulse;
+        }
+        return value.GetString()?.ToLowerInvariant() switch
+        {
+            "pulse" => CopilotUsageTrayStyle.Pulse,
+            "emoji" => CopilotUsageTrayStyle.Emoji,
+            _ => InvalidTrayStyle(warn),
+        };
+    }
+
+    private static CopilotUsageTrayStyle InvalidTrayStyle(Action<string> warn)
+    {
+        // Do not log arbitrary configuration content.
+        warn("Ignoring unknown Copilot Usage trayStyle; expected pulse or emoji.");
+        return CopilotUsageTrayStyle.Pulse;
     }
 
     public JsonElement Write(JsonElement? original)
@@ -75,6 +117,11 @@ internal sealed class CopilotUsageSettings
         foreach (var (date, work) in _overrides.OrderBy(pair => pair.Key))
             overrides[date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)] = work;
         root[PropertyName] = overrides;
+        root[TrayStylePropertyName] = TrayStyle switch
+        {
+            CopilotUsageTrayStyle.Emoji => "emoji",
+            _ => "pulse",
+        };
         return JsonSerializer.SerializeToElement(root);
     }
 }

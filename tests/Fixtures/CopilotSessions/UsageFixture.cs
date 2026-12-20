@@ -194,6 +194,24 @@ static class UsageFixture
         Check(warnings.All(warning => !warning.Contains("secret")));
         Check(!partiallyValid.IsWorkday(today));
         Check(partiallyValid.Write(null).GetProperty("workdayOverrides").EnumerateObject().Count() == 1);
+        Check(defaults.TrayStyle == CopilotUsageTrayStyle.Pulse);
+        Check(CopilotUsageSettings.Read(unrelated, NoWarning).TrayStyle == CopilotUsageTrayStyle.Pulse);
+        var emojiSettings = defaults.WithTrayStyle(CopilotUsageTrayStyle.Emoji).Toggle(today);
+        var emojiJson = emojiSettings.Write(unrelated);
+        Check(emojiJson.GetProperty("trayStyle").GetString() == "emoji");
+        Check(emojiJson.GetProperty("clients").GetProperty("cli").GetBoolean() == false);
+        var emojiRead = CopilotUsageSettings.Read(emojiJson, NoWarning);
+        Check(emojiRead.TrayStyle == CopilotUsageTrayStyle.Emoji && !emojiRead.IsWorkday(today));
+        Check(emojiRead.Toggle(saturday).TrayStyle == CopilotUsageTrayStyle.Emoji);
+        var styleWarnings = new List<string>();
+        Check(CopilotUsageSettings.Read(Json("""{"trayStyle":"EMOJI"}"""), styleWarnings.Add).TrayStyle ==
+            CopilotUsageTrayStyle.Emoji);
+        Check(styleWarnings.Count == 0);
+        Check(CopilotUsageSettings.Read(Json("""{"trayStyle":123}"""), styleWarnings.Add).TrayStyle ==
+            CopilotUsageTrayStyle.Pulse);
+        Check(CopilotUsageSettings.Read(Json("""{"trayStyle":"secret-style"}"""), styleWarnings.Add).TrayStyle ==
+            CopilotUsageTrayStyle.Pulse);
+        Check(styleWarnings.Count == 2 && styleWarnings.All(warning => !warning.Contains("secret")));
     }
 
     private static void CyclesAndTimeZones()
@@ -261,6 +279,28 @@ static class UsageFixture
             DateTimeOffset.Parse("2027-02-01T00:00:00Z"));
         var valid = CopilotUsageNormalizer.Normalize(100, false, 25, 75, OctoberReset, SeptemberNow);
         Check(!valid.ResetIsEstimated && valid.RawResetDate == OctoberReset);
+        foreach (var skewedReset in new[]
+        {
+            SeptemberNow.AddMilliseconds(500),
+            SeptemberNow.AddMinutes(5),
+        })
+        {
+            var skewed = CopilotUsageNormalizer.Normalize(
+                100, false, 25, 75, skewedReset, SeptemberNow);
+            Check(skewed.ResetDate == OctoberReset && skewed.ResetIsEstimated);
+            Check(skewed.RawResetDate == skewedReset);
+        }
+        var beyondSkewReset = SeptemberNow.AddMinutes(5).AddTicks(1);
+        var beyondSkew = CopilotUsageNormalizer.Normalize(
+            100, false, 25, 75, beyondSkewReset, SeptemberNow);
+        Check(beyondSkew.ResetDate == beyondSkewReset && !beyondSkew.ResetIsEstimated);
+        var chinaOctoberReset = new DateTimeOffset(2026, 10, 1, 8, 0, 0, TimeSpan.FromHours(8));
+        var imminentBoundary = CopilotUsageNormalizer.Normalize(
+            100, false, 25, 75, chinaOctoberReset, OctoberReset.AddSeconds(-1));
+        Check(imminentBoundary.ResetDate is { } boundaryReset &&
+            boundaryReset == chinaOctoberReset &&
+            boundaryReset.Offset == TimeSpan.FromHours(8) &&
+            !imminentBoundary.ResetIsEstimated);
     }
 
     private static void PaceAndLabels()
@@ -421,13 +461,24 @@ static class UsageFixture
         var fresh = CopilotUsageNormalizer.Normalize(100, false, 0, 100, null, now);
         source.Publish(Ready() with { Usage = new(fresh), RefreshedAt = now }); Drain();
         Check(a.Pace.UsedPercentage == 0 && a.Pace.Cycle!.IsEstimated);
+        var beforeOpen = source.Refreshes;
+        now = now.AddSeconds(59);
+        a.RefreshOnOpen();
+        Check(source.Refreshes == beforeOpen); // 1-minute cooldown skips open refresh
+        now = now.AddSeconds(1);
+        a.RefreshOnOpen();
+        Check(source.Refreshes == beforeOpen + 1); // >= 1 minute refreshes on open
+        source.Publish(source.State.Fail("offline", finishLogin: false)); Drain();
+        a.RefreshOnOpen();
+        Check(source.Refreshes == beforeOpen + 2); // error state bypasses cooldown
+        source.Publish(Ready() with { Usage = new(fresh), RefreshedAt = now }); Drain();
         Check(a.Pace.TotalWorkdays == b.Pace.TotalWorkdays); // September override does not recur
         source.Publish(source.State); // pending UI callbacks
         var finalChanges = changedA;
         a.Dispose(); a.Dispose();
         Drain();
         Check(changedA == finalChanges && source.Subscribers == 1);
-        a.ApplySettings(null); a.ObserveClock(); a.Refresh();
+        a.ApplySettings(null); a.ObserveClock(); a.Refresh(); a.RefreshOnOpen();
         Check(changedA == finalChanges);
         b.Dispose();
         Check(source.Subscribers == 0);
