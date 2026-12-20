@@ -569,7 +569,8 @@ public sealed class MyShell : Shell
   SDK runtime per refresh (start, query, stop/dispose) so no idle child process
   caches stale upstream snapshots between polls. Background refreshes run at
   module start, every local `HH:01` and `HH:31`, daily at local `23:59`, and one
-  minute before cycle reset (`ResetDate - 1m`). Refresh and login
+  minute before cycle reset (`ResetDate - 1m`); opening the Usage billboard
+  refreshes with a one-minute cooldown (`RefreshOnOpen`). Refresh and login
   share the operation gate; a quota request spanning a cycle boundary gets one
   fresh-runtime retry. Invalid raw reset timestamps (including clock-skewed
   server snapshot timestamps within five minutes of `now`) and genuine zero

@@ -62,6 +62,8 @@ internal sealed class CopilotUsageModel : IDisposable
         return TimeZoneInfo.Local;
     }
 
+    private static readonly TimeSpan OpenRefreshCooldown = TimeSpan.FromMinutes(1);
+
     public void ApplySettings(JsonElement? settings)
     {
         if (_disposed) return;
@@ -70,6 +72,21 @@ internal sealed class CopilotUsageModel : IDisposable
     }
 
     public void Refresh() { if (!_disposed) _source.Refresh(); }
+
+    public void RefreshOnOpen()
+    {
+        if (_disposed) return;
+        var now = _now();
+        var fresh = State.Status == CopilotUsageStatus.Ready &&
+            !State.Usage.IsEmpty &&
+            State.RefreshedAt is { } refreshedAt &&
+            now >= refreshedAt &&
+            now - refreshedAt < OpenRefreshCooldown &&
+            (Pace.Cycle is not { } cycle ||
+                (now < cycle.Reset && refreshedAt >= cycle.Start));
+        if (!fresh)
+            _source.Refresh();
+    }
 
     private void SourceChanged()
     {

@@ -154,12 +154,17 @@ sealed class Harness
     private CopilotUsageModel? _draftModel;
     private ReactorWindow _window = null!;
     private BillboardSession? _billboard;
+    private BillboardSession? _coldBillboard;
+    private CopilotUsageModel? _coldModel;
     private ReactorWindow _billboardWindow => _billboard!.Window!;
     private DispatcherQueueTimer? _timer;
     private readonly Queue<Func<Task>> _steps = new();
     private int _checks;
     private bool _finished, _busy;
     private double _calendarWidth;
+    private (double X, double Y, double Width, double Height, double ScrollExtent,
+        int WindowWidth, int WindowHeight)? _usageBillboardGeometry;
+    private CopilotUsageState _readyUsageState = null!;
     private ToolTip? _openTip;
     private FrameworkElement? _tipOwner;
     private object? _tipValue;
@@ -205,6 +210,7 @@ sealed class Harness
                         new(new(2026, 9, 10, 12, 1, 0, TimeSpan.FromHours(8)), 34),
                     ])]),
             });
+            _readyUsageState = _source.State;
             Saved = Draft = JsonSerializer.SerializeToElement(new { unrelated = "preserved" });
             SavedA = Model(Saved); SavedB = Model(null);
             ConfigurationSource = new((settings, _) => _draftModel = Model(settings), () => { });
@@ -399,13 +405,154 @@ sealed class Harness
                     Descendants<XamlText>(_billboardWindow.NativeWindow.Content)
                         .Any(text => text.Text == "Aug 21"),
                     "monthly 11th and 21st markers are missing");
+                var root = _billboardWindow.NativeWindow.Content;
+                Require(Descendants<XamlText>(root).Any(text => text.Text == "30 / 100"),
+                    "ready usage value is missing before refresh");
+                _usageBillboardGeometry = CaptureUsageBillboardGeometry();
                 _source.Publish(_source.State with { IsRefreshing = true });
             });
             Step(() =>
             {
                 CheckHistoryPage(20, 1);
+                CheckUsageBillboardRefresh(isRefreshing: true);
                 _source.Publish(_source.State with { IsRefreshing = false });
                 SelectHistoryPage(0);
+            });
+            Step(() =>
+            {
+                CheckUsageBillboardRefresh(isRefreshing: false);
+                _source.Publish(_readyUsageState with
+                {
+                    Status = CopilotUsageStatus.Error,
+                    Message = "Fixture refresh failure.",
+                });
+            });
+            Step(() =>
+            {
+                var root = (FrameworkElement)_billboardWindow.NativeWindow.Content;
+                root.UpdateLayout();
+                var credits = Descendants<Microsoft.UI.Xaml.Controls.Border>(root).Single(element =>
+                    AutomationProperties.GetAutomationId(element) == "CopilotUsageCreditsCard");
+                var texts = Descendants<XamlText>(root).Select(text => text.Text).ToArray();
+                var creditsTitle = Descendants<XamlText>(credits).Single(text => text.Text == "Credits");
+                var retry = Descendants<Microsoft.UI.Xaml.Controls.Button>(credits).Single(button =>
+                    AutomationProperties.GetAutomationId(button) == "CopilotUsageRetryButton");
+                var header = VisualTreeHelper.GetParent(creditsTitle) as Microsoft.UI.Xaml.Controls.Grid
+                    ?? throw new InvalidOperationException("credits title row is not a grid");
+                var retryRight = retry.TransformToVisual(header)
+                    .TransformPoint(new Point(retry.ActualWidth, 0)).X;
+                var errorText = Descendants<XamlText>(credits).Single(text =>
+                    AutomationProperties.GetAutomationId(text) == "CopilotUsageErrorText");
+                Require(!Descendants<FrameworkElement>(root).Any(element =>
+                        AutomationProperties.GetAutomationId(element) == "CopilotUsageStatusCard") &&
+                    ReferenceEquals(VisualTreeHelper.GetParent(retry), header) &&
+                    retry.Content?.ToString() == "Retry" &&
+                    Math.Abs(retryRight - header.ActualWidth) < 1.5 &&
+                    errorText.Text == "Fixture refresh failure." &&
+                    !texts.Contains("Reset time") &&
+                    texts.Contains("Used Percentage") &&
+                    texts.Contains("History"),
+                    $"error must render inline in Credits with top-right Retry while keeping Used Percentage and History: retryRight={retryRight}, headerWidth={header.ActualWidth}");
+                _source.Publish(_readyUsageState with
+                {
+                    Usage = new(_readyUsageState.Usage.PremiumInteractions! with
+                    {
+                        IsUnlimited = true,
+                        EntitlementRequests = -1,
+                        UsedPercentage = null,
+                    }),
+                });
+            });
+            Step(() =>
+            {
+                var root = (FrameworkElement)_billboardWindow.NativeWindow.Content;
+                root.UpdateLayout();
+                var texts = Descendants<XamlText>(root).Select(text => text.Text).ToArray();
+                Require(!Descendants<FrameworkElement>(root).Any(element =>
+                        AutomationProperties.GetAutomationId(element) == "CopilotUsageStatusCard") &&
+                    texts.Contains("30 / Unlimited") &&
+                    !texts.Contains("Unlimited entitlement") &&
+                    texts.Contains("Used Percentage") &&
+                    texts.Contains("History"),
+                    "unlimited entitlement must stay inline in Credits without a separate status card");
+                CheckUsageBillboardGeometryMatchesBaseline("unlimited");
+                _source.Publish(_readyUsageState with { Usage = CopilotUsageSnapshot.Empty });
+            });
+            Step(() =>
+            {
+                var root = (FrameworkElement)_billboardWindow.NativeWindow.Content;
+                root.UpdateLayout();
+                var texts = Descendants<XamlText>(root).Select(text => text.Text).ToArray();
+                Require(!Descendants<FrameworkElement>(root).Any(element =>
+                        AutomationProperties.GetAutomationId(element) == "CopilotUsageStatusCard") &&
+                    texts.Contains("Usage data unavailable") &&
+                    texts.Contains("Used Percentage") &&
+                    texts.Contains("History"),
+                    "unavailable usage must stay inline in Credits without a separate status card");
+                CheckUsageBillboardGeometryMatchesBaseline("usage-unavailable");
+                _source.Publish(_readyUsageState with
+                {
+                    Status = CopilotUsageStatus.Unauthenticated,
+                    Usage = CopilotUsageSnapshot.Empty,
+                    Message = "Sign in to view Copilot usage.",
+                });
+            });
+            Step(() =>
+            {
+                CheckExclusiveStatusCardBelowCredits("Not signed in", "Sign in to view Copilot usage.");
+                _source.Publish(_readyUsageState with
+                {
+                    Status = CopilotUsageStatus.Loading,
+                    Usage = CopilotUsageSnapshot.Empty,
+                    IsRefreshing = true,
+                });
+            });
+            Step(() =>
+            {
+                CheckExclusiveStatusCardBelowCredits(
+                    "Loading usage",
+                    "Checking the Copilot account and its current entitlements.");
+                _source.Publish(_readyUsageState);
+            });
+            Step(() =>
+            {
+                typeof(UsageBillboard)
+                    .GetField("s_measuredLowerContentHeightDip",
+                        BindingFlags.Static | BindingFlags.NonPublic)!
+                    .SetValue(null, null);
+                var coldSource = new FakeSource(new(
+                    CopilotUsageStatus.Unauthenticated, null, CopilotUsageSnapshot.Empty,
+                    "Sign in to view Copilot usage.", false, false, null));
+                _coldModel = new CopilotUsageModel(coldSource, Saved,
+                    message => throw new InvalidOperationException(message), action => action(),
+                    () => Now, () => _zone, observeClock: false);
+                var coldBillboard = new UsageBillboard(_coldModel);
+                typeof(Billboard).GetProperty("OwnerCell")!
+                    .SetValue(coldBillboard, Cell);
+                var work = Microsoft.UI.Windowing.DisplayArea.Primary.WorkArea;
+                var anchor = new BillboardAnchor(new Windows.Graphics.RectInt32(
+                    work.X + 32, work.Y + work.Height - 48, 100, 40), work);
+                _coldBillboard = new(
+                    BillboardSession.CreateSpec(
+                        coldBillboard.Title, coldBillboard.WidthDip, coldBillboard.HeightDip),
+                    coldBillboard, Theme, () => anchor,
+                    coldBillboard.OnOpened, coldBillboard.OnClosed, Console.WriteLine);
+                _coldBillboard.Start();
+            });
+            Step(() =>
+            {
+                Require(_coldBillboard!.State == BillboardSessionState.Visible,
+                    "cold-open unauthenticated billboard did not complete preparation");
+                var expected = _usageBillboardGeometry
+                    ?? throw new InvalidOperationException("usage layout baseline was not captured");
+                var coldSize = _coldBillboard.Window!.NativeWindow.AppWindow.Size;
+                Require(coldSize.Width == expected.WindowWidth &&
+                    coldSize.Height == expected.WindowHeight,
+                    $"cold-open unauthenticated billboard size mismatch: expected={expected.WindowWidth}x{expected.WindowHeight}, actual={coldSize.Width}x{coldSize.Height}");
+                _coldBillboard.Close();
+                _coldBillboard = null;
+                _coldModel!.Dispose();
+                _coldModel = null;
             });
             Step(() =>
             {
@@ -1287,6 +1434,111 @@ sealed class Harness
             $"right={right}, headerWidth={header.ActualWidth}, " +
             $"horizontal={username.HorizontalAlignment}, column={Microsoft.UI.Xaml.Controls.Grid.GetColumn(username)}, " +
             $"columns={string.Join(',', header.ColumnDefinitions.Select(column => column.ActualWidth))}");
+    }
+
+    private void CheckUsageBillboardRefresh(bool isRefreshing)
+    {
+        var root = (FrameworkElement)_billboardWindow.NativeWindow.Content;
+        root.UpdateLayout();
+        var credits = Descendants<Microsoft.UI.Xaml.Controls.Border>(root).Single(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageCreditsCard");
+        var texts = Descendants<XamlText>(root).Select(text => text.Text).ToArray();
+        var hasStatusCard = Descendants<FrameworkElement>(root).Any(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageStatusCard");
+        var indicator = Descendants<FrameworkElement>(credits).SingleOrDefault(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageRefreshingIndicator");
+        var spinner = Descendants<ProgressRing>(credits).SingleOrDefault(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageRefreshSpinner");
+        var hasRetry = Descendants<Microsoft.UI.Xaml.Controls.Button>(credits).Any(button =>
+            AutomationProperties.GetAutomationId(button) == "CopilotUsageRetryButton");
+
+        if (isRefreshing)
+        {
+            var creditsTitle = Descendants<XamlText>(credits).Single(text => text.Text == "Credits");
+            var header = VisualTreeHelper.GetParent(creditsTitle) as Microsoft.UI.Xaml.Controls.Grid
+                ?? throw new InvalidOperationException("credits title row is not a grid");
+            var refreshText = Descendants<XamlText>(credits).Single(text => text.Text == "Refreshing usage");
+            var indicatorRight = indicator!.TransformToVisual(header)
+                .TransformPoint(new Point(indicator.ActualWidth, 0)).X;
+            var textRight = refreshText.TransformToVisual(indicator)
+                .TransformPoint(new Point(refreshText.ActualWidth, 0)).X;
+            var spinnerLeft = spinner!.TransformToVisual(indicator)
+                .TransformPoint(new Point(0, 0)).X;
+            Require(!hasStatusCard &&
+                !hasRetry &&
+                ReferenceEquals(VisualTreeHelper.GetParent(indicator), header) &&
+                Math.Abs(indicatorRight - header.ActualWidth) < 1.5 &&
+                spinnerLeft >= textRight - 0.1 &&
+                texts.Count(text => text == "Refreshing usage") == 1 &&
+                texts.Contains("30 / 100") &&
+                spinner is { IsActive: true, Width: 16, Height: 16 },
+                $"refresh must appear top-right in Credits header with spinner on the right while keeping usage value: indicatorRight={indicatorRight}, headerWidth={header.ActualWidth}, textRight={textRight}, spinnerLeft={spinnerLeft}");
+        }
+        else
+        {
+            Require(!hasStatusCard &&
+                !hasRetry &&
+                texts.Contains("30 / 100") &&
+                !texts.Contains("Refreshing usage") &&
+                indicator is null &&
+                spinner is null,
+                "completed refresh did not clear the header refreshing indicator");
+        }
+
+        CheckUsageBillboardGeometryMatchesBaseline("refresh");
+    }
+
+    private void CheckUsageBillboardGeometryMatchesBaseline(string label)
+    {
+        var expected = _usageBillboardGeometry
+            ?? throw new InvalidOperationException("usage layout baseline was not captured");
+        var actual = CaptureUsageBillboardGeometry();
+        const double tolerance = 0.1;
+        Require(Math.Abs(expected.X - actual.X) < tolerance &&
+            Math.Abs(expected.Y - actual.Y) < tolerance &&
+            Math.Abs(expected.Width - actual.Width) < tolerance &&
+            Math.Abs(expected.Height - actual.Height) < tolerance &&
+            Math.Abs(expected.ScrollExtent - actual.ScrollExtent) < tolerance &&
+            expected.WindowWidth == actual.WindowWidth &&
+            expected.WindowHeight == actual.WindowHeight,
+            $"{label} changed billboard geometry: before={expected}, after={actual}");
+    }
+
+    private void CheckExclusiveStatusCardBelowCredits(string title, string message)
+    {
+        var root = (FrameworkElement)_billboardWindow.NativeWindow.Content;
+        root.UpdateLayout();
+        var credits = Descendants<Microsoft.UI.Xaml.Controls.Border>(root).Single(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageCreditsCard");
+        var status = Descendants<Microsoft.UI.Xaml.Controls.Border>(root).Single(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageStatusCard");
+        var creditsBottom = credits.TransformToVisual(root)
+            .TransformPoint(new Point(0, credits.ActualHeight)).Y;
+        var statusTop = status.TransformToVisual(root)
+            .TransformPoint(new Point(0, 0)).Y;
+        var texts = Descendants<XamlText>(root).Select(text => text.Text).ToArray();
+        Require(statusTop >= creditsBottom + 7.5 &&
+            texts.Contains(title) &&
+            texts.Contains(message) &&
+            !texts.Contains("Used Percentage") &&
+            !texts.Contains("History"),
+            $"exclusive status card must appear below Credits and hide Used Percentage and History: creditsBottom={creditsBottom}, statusTop={statusTop}");
+        CheckUsageBillboardGeometryMatchesBaseline($"status-card:{title}");
+    }
+
+    private (double X, double Y, double Width, double Height, double ScrollExtent,
+        int WindowWidth, int WindowHeight) CaptureUsageBillboardGeometry()
+    {
+        var root = (FrameworkElement)_billboardWindow.NativeWindow.Content;
+        root.UpdateLayout();
+        var credits = Descendants<Microsoft.UI.Xaml.Controls.Border>(root).Single(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageCreditsCard");
+        var origin = credits.TransformToVisual(root).TransformPoint(new Point(0, 0));
+        var scroll = Descendants<ScrollViewer>(root).Single(element =>
+            AutomationProperties.GetAutomationId(element) == "CopilotUsageBillboardScroll");
+        var windowSize = _billboardWindow.NativeWindow.AppWindow.Size;
+        return (origin.X, origin.Y, credits.ActualWidth, credits.ActualHeight,
+            scroll.ExtentHeight, windowSize.Width, windowSize.Height);
     }
 
     private PipsPager HistoryPager => Descendants<PipsPager>(_billboardWindow.NativeWindow.Content)

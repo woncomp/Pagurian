@@ -13,6 +13,9 @@ namespace Pagurian.Modules.Copilot;
 // Account/quota remain shared; the workday comparison belongs to this shell.
 class UsageBillboard : Billboard
 {
+    private const double DefaultLowerContentHeightDip = 384;
+    private static double? s_measuredLowerContentHeightDip;
+
     private readonly CopilotUsageModel _service;
 
     public UsageBillboard(CopilotUsageModel service) => _service = service;
@@ -23,7 +26,7 @@ class UsageBillboard : Billboard
 
     public override string Title => "GitHub Copilot Usage";
 
-    public override void OnOpened() => _service.Refresh();
+    public override void OnOpened() => _service.RefreshOnOpen();
 
     public override Element Render()
     {
@@ -50,20 +53,30 @@ class UsageBillboard : Billboard
             ? ElementTheme.Default
             : Theme.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         var state = _service.State;
-        var usage = state.Status == CopilotUsageStatus.Ready
+        var showStatusCard = ShouldShowStatusCard(state);
+        var usage = state.Status == CopilotUsageStatus.Ready && !state.IsLoggingIn
             ? state.Usage
             : CopilotUsageSnapshot.Empty;
 
+        Element lowerContent = showStatusCard
+            ? Border(StatusCard(state, highContrast)
+                    .VAlign(VerticalAlignment.Top))
+                .MinHeight(s_measuredLowerContentHeightDip ?? DefaultLowerContentHeightDip)
+            : VStack(8,
+                Component<UsagePaceCard, UsagePaceCardProps>(
+                    new(_service.Pace, Theme.IsDark, highContrast)),
+                MaterialCard(UsageHistoryCard.Render(_service.History, Theme.IsDark, highContrast,
+                        historyPage, setHistoryPage),
+                    highContrast))
+                .OnSizeChanged((_, args) =>
+                {
+                    if (args.NewSize.Height > 0 && double.IsFinite(args.NewSize.Height))
+                        s_measuredLowerContentHeightDip = args.NewSize.Height;
+                });
+
         var scrollContent = VStack(8,
-            ShouldShowStatusCard(state)
-                ? StatusCard(state, highContrast)
-                : null,
-            PremiumInteractionsCard(usage.PremiumInteractions, highContrast),
-            Component<UsagePaceCard, UsagePaceCardProps>(
-                new(_service.Pace, Theme.IsDark, highContrast)),
-            MaterialCard(UsageHistoryCard.Render(_service.History, Theme.IsDark, highContrast,
-                    historyPage, setHistoryPage),
-                highContrast));
+            PremiumInteractionsCard(state, usage.PremiumInteractions, highContrast),
+            lowerContent);
 
         var content = FlexColumn(
             Grid(
@@ -95,43 +108,35 @@ class UsageBillboard : Billboard
             })
                 .Margin(0, 8, 0, 0)
                 .HorizontalContentAlignment(HorizontalAlignment.Stretch)
-                .Flex(grow: 1, basis: 0));
+                .Flex(grow: 1, basis: 0)
+                .AutomationId("CopilotUsageBillboardScroll"));
 
         return Page(content, highContrast)
             .RequestedTheme(requestedTheme);
     }
 
-    private BorderElement StatusCard(
+    private static BorderElement StatusCard(
         CopilotUsageState state,
         bool highContrast)
     {
         var status = StatusText(state);
-        var heading = BodyStrong(status.Title)
-            .HeadingLevel(AutomationHeadingLevel.Level2);
-        if (status.IsError)
-            heading = heading.Foreground(ReactorTheme.SystemCritical);
-
         return MaterialCard(
             VStack(8,
-                heading,
+                BodyStrong(status.Title)
+                    .HeadingLevel(AutomationHeadingLevel.Level2),
                 status.IsLoading
                     ? ProgressIndeterminate().Height(4)
                     : null,
                 Body(status.Message)
                     .Foreground(ReactorTheme.SecondaryText)
-                    .TextWrapping(TextWrapping.WrapWholeWords),
-                status.IsError
-                    ? Button("Retry", _service.Refresh)
-                        .AccessKey("R")
-                        .HorizontalAlignment(HorizontalAlignment.Left)
-                    : null),
-            highContrast);
+                    .TextWrapping(TextWrapping.WrapWholeWords)),
+            highContrast)
+            .AutomationId("CopilotUsageStatusCard");
     }
 
     private static (
         string Title,
         string Message,
-        bool IsError,
         bool IsLoading) StatusText(CopilotUsageState state)
     {
         if (state.IsLoggingIn)
@@ -139,7 +144,6 @@ class UsageBillboard : Billboard
             return (
                 "Completing sign-in",
                 "Finish the official GitHub Copilot CLI sign-in flow.",
-                false,
                 true);
         }
 
@@ -148,88 +152,34 @@ class UsageBillboard : Billboard
             return (
                 "Loading usage",
                 "Checking the Copilot account and its current entitlements.",
-                false,
                 true);
-        }
-
-        if (state.Status == CopilotUsageStatus.Error)
-        {
-            return (
-                "Unable to load usage",
-                string.IsNullOrWhiteSpace(state.Message)
-                    ? "Copilot usage is currently unavailable."
-                    : state.Message,
-                true,
-                false);
-        }
-
-        if (state.Status == CopilotUsageStatus.Unauthenticated)
-        {
-            return (
-                "Not signed in",
-                string.IsNullOrWhiteSpace(state.Message)
-                    ? "GitHub Copilot CLI is not authenticated."
-                    : state.Message,
-                false,
-                false);
-        }
-
-        if (state.IsRefreshing)
-        {
-            return (
-                "Refreshing usage",
-                "Showing the last available values while usage is refreshed.",
-                false,
-                true);
-        }
-
-        if (state.Usage.IsEmpty)
-        {
-            return (
-                "Usage data unavailable",
-                "Premium interactions usage was not returned for this account.",
-                false,
-                false);
-        }
-
-        if (state.Usage.PremiumInteractions is null)
-        {
-            return (
-                "Usage data unavailable",
-                "Premium interactions usage was not returned for this account.",
-                false,
-                false);
-        }
-
-        if (state.Usage.PremiumInteractions.IsUnlimited)
-        {
-            return (
-                "Unlimited entitlement",
-                "Premium interactions has no metered limit.",
-                false,
-                false);
         }
 
         return (
-            "Usage available",
-            "Current Copilot usage and reset information is shown below.",
-            false,
+            "Not signed in",
+            string.IsNullOrWhiteSpace(state.Message)
+                ? "GitHub Copilot CLI is not authenticated."
+                : state.Message,
             false);
     }
 
     private static bool ShouldShowStatusCard(CopilotUsageState state) =>
-        state.Status != CopilotUsageStatus.Ready ||
-        state.IsRefreshing ||
-        state.Usage.IsEmpty ||
-        state.Usage.PremiumInteractions is null ||
-        state.Usage.PremiumInteractions.IsUnlimited;
+        state.IsLoggingIn ||
+        state.Status is CopilotUsageStatus.Loading or CopilotUsageStatus.Unauthenticated;
 
-    private static BorderElement PremiumInteractionsCard(
+    private BorderElement PremiumInteractionsCard(
+        CopilotUsageState state,
         CopilotUsageQuota? category,
         bool highContrast)
     {
+        var isError = state.Status == CopilotUsageStatus.Error && !state.IsLoggingIn;
+        var isRefreshing = state.IsRefreshing &&
+            state.Status == CopilotUsageStatus.Ready &&
+            !state.IsLoggingIn;
         var usedAndEntitlement = category switch
         {
+            null when state.Status == CopilotUsageStatus.Ready && !state.IsLoggingIn =>
+                "Usage data unavailable",
             null => "Unavailable",
             { IsUnlimited: true } =>
                 $"{FormatCount(category.UsedRequests)} / Unlimited",
@@ -242,21 +192,61 @@ class UsageBillboard : Billboard
             null => "--",
             _ => FormatReset(category.ResetDate),
         };
+        var errorMessage = string.IsNullOrWhiteSpace(state.Message)
+            ? "Copilot usage is currently unavailable."
+            : state.Message;
+
+        Element? headerTrailing = isError
+            ? Button("Retry", _service.Refresh)
+                .AccessKey("R")
+                .HorizontalAlignment(HorizontalAlignment.Right)
+                .VAlign(VerticalAlignment.Center)
+                .AutomationId("CopilotUsageRetryButton")
+                .Grid(column: 1)
+            : isRefreshing
+                ? HStack(6,
+                    Body("Refreshing usage")
+                        .Foreground(ReactorTheme.SecondaryText)
+                        .TextWrapping(TextWrapping.NoWrap),
+                    ProgressRing()
+                        .IsActive()
+                        .Width(16)
+                        .Height(16)
+                        .AutomationId("CopilotUsageRefreshSpinner")
+                        .AccessibilityHidden())
+                    .HAlign(HorizontalAlignment.Right)
+                    .VAlign(VerticalAlignment.Center)
+                    .AutomationId("CopilotUsageRefreshingIndicator")
+                    .Grid(column: 1)
+                : null;
+
+        Element header = Grid(
+            [GridSize.Star(), GridSize.Auto],
+            [GridSize.Auto],
+            BodyStrong("Credits")
+                .HeadingLevel(AutomationHeadingLevel.Level2)
+                .VAlign(VerticalAlignment.Center)
+                .Grid(column: 0),
+            headerTrailing) with
+        {
+            ColumnSpacing = 12,
+        };
+
+        Element bottomRow = isError
+            ? Body(errorMessage)
+                .Foreground(ReactorTheme.SystemCritical)
+                .TextWrapping(TextWrapping.WrapWholeWords)
+                .AutomationId("CopilotUsageErrorText")
+            : ValueRow("Reset time", reset);
 
         return MaterialCard(
             VStack(8,
-                BodyStrong("Credits")
-                    .HeadingLevel(AutomationHeadingLevel.Level2),
-                category is null
-                    ? Caption("Unavailable")
-                        .Foreground(ReactorTheme.SecondaryText)
-                    : category.IsUnlimited
-                        ? Caption("Unlimited entitlement")
-                            .Foreground(ReactorTheme.SecondaryText)
-                        : null,
-                ValueRow("Used / entitlement", usedAndEntitlement),
-                ValueRow("Reset time", reset)),
-            highContrast);
+                header,
+                ValueRow("Used / entitlement", usedAndEntitlement)
+                    .AutomationId("CopilotUsageUsedEntitlementRow"),
+                bottomRow),
+            highContrast)
+            .AutomationId("CopilotUsageCreditsCard");
     }
 
     private static Element ValueRow(string label, string value) =>
