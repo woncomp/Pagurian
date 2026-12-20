@@ -134,6 +134,8 @@ internal sealed record CopilotUsageState(
 
 internal static class CopilotUsageNormalizer
 {
+    private static readonly TimeSpan ClockSkewAllowance = TimeSpan.FromMinutes(5);
+
     public static CopilotUsageQuota Normalize(
         long entitlementRequests,
         bool isUnlimitedEntitlement,
@@ -164,33 +166,46 @@ internal static class CopilotUsageNormalizer
             }
         }
 
+        var (normalizedReset, resetIsEstimated) = NormalizeResetDate(resetAt, now);
+
         return new CopilotUsageQuota(
             used,
             entitlement,
             unlimited,
             usedPercentage,
-            NormalizeResetDate(resetAt, now),
+            normalizedReset,
             resetAt,
-            resetAt is null || resetAt <= now,
+            resetIsEstimated,
             now);
     }
 
-    private static DateTimeOffset NormalizeResetDate(
-        DateTimeOffset? resetAt,
-        DateTimeOffset now)
+    internal static DateTimeOffset DefaultNextResetUtc(DateTimeOffset now)
     {
-        if (resetAt is { } value && value > now)
-            return value;
-
         var utc = now.ToUniversalTime();
-        var currentMonth = new DateTimeOffset(
+        return new DateTimeOffset(
             utc.Year,
             utc.Month,
             1,
             0,
             0,
             0,
-            TimeSpan.Zero);
-        return currentMonth.AddMonths(1);
+            TimeSpan.Zero).AddMonths(1);
+    }
+
+    // Upstream snapshots without a billing reset echo the server's current
+    // timestamp, which can sit slightly ahead of local UtcNow under clock skew.
+    private static (DateTimeOffset ResetDate, bool IsEstimated) NormalizeResetDate(
+        DateTimeOffset? resetAt,
+        DateTimeOffset now)
+    {
+        var fallback = DefaultNextResetUtc(now);
+
+        if (resetAt is { } value && value > now &&
+            (value - now > ClockSkewAllowance || value == fallback))
+        {
+            return (value, false);
+        }
+
+        return (fallback, true);
     }
 }

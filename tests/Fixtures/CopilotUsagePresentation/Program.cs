@@ -196,14 +196,13 @@ sealed class Harness
                 History = new([new(new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero),
                     reset, 100,
                     [
-                        new(new(2026, 9, 6), new(2026, 9, 6, 8, 0, 0, TimeSpan.FromHours(8)), 5,
-                            new(2026, 9, 6, 8, 0, 0, TimeSpan.FromHours(8)), 5),
-                        new(new(2026, 9, 7), new(2026, 9, 7, 8, 0, 0, TimeSpan.FromHours(8)), 5,
-                            new(2026, 9, 7, 20, 0, 0, TimeSpan.FromHours(8)), 10),
-                        new(new(2026, 9, 8), new(2026, 9, 8, 8, 0, 0, TimeSpan.FromHours(8)), 15,
-                            new(2026, 9, 8, 20, 0, 0, TimeSpan.FromHours(8)), 20),
-                        new(new(2026, 9, 10), new(2026, 9, 10, 8, 0, 0, TimeSpan.FromHours(8)), 30,
-                            new(2026, 9, 10, 12, 0, 0, TimeSpan.FromHours(8)), 34),
+                        new(new(2026, 9, 6, 8, 1, 0, TimeSpan.FromHours(8)), 5),
+                        new(new(2026, 9, 7, 8, 1, 0, TimeSpan.FromHours(8)), 5),
+                        new(new(2026, 9, 7, 20, 1, 0, TimeSpan.FromHours(8)), 10),
+                        new(new(2026, 9, 8, 8, 1, 0, TimeSpan.FromHours(8)), 15),
+                        new(new(2026, 9, 8, 20, 1, 0, TimeSpan.FromHours(8)), 20),
+                        new(new(2026, 9, 10, 8, 1, 0, TimeSpan.FromHours(8)), 30),
+                        new(new(2026, 9, 10, 12, 1, 0, TimeSpan.FromHours(8)), 34),
                     ])]),
             });
             Saved = Draft = JsonSerializer.SerializeToElement(new { unrelated = "preserved" });

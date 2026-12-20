@@ -11,11 +11,11 @@ internal static class UsageServiceFixture
 
     internal static async Task RunAsync(Logger log)
     {
-        await HourlyRecycling(log);
+        await ShortLivedRuntimeAndSchedule(log);
         await LoginAndCoalescing(log);
         await FailedStartup(log);
         await FailedStop(log);
-        await SlowStopAndSuccessfulStartAge(log);
+        await SlowStop(log);
         await CancellationAndQueuedPublication(log);
         await ResponseStates(log);
         await CycleBoundary(log);
@@ -28,42 +28,72 @@ internal static class UsageServiceFixture
         if (!value) throw new InvalidOperationException(message);
     }
 
-    private static async Task HourlyRecycling(Logger log)
+    private static async Task ShortLivedRuntimeAndSchedule(Logger log)
     {
         using var fixture = new Fixture(log);
         await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Used == 0 && fixture.Created.Count == 1, "initial quota");
+        Check(fixture.Used == 0 && fixture.Created.Count == 1 && fixture.Active == 0 &&
+            fixture.Created[0].Disposed, "short-lived runtime stopped and disposed after initial refresh");
         fixture.UpstreamUsed = 2325;
-        fixture.Clock.Advance(TimeSpan.FromMinutes(59) + TimeSpan.FromSeconds(59));
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
         await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Used == 0 && fixture.Created.Count == 1, "reuse before threshold");
-        fixture.Clock.Advance(TimeSpan.FromSeconds(1));
-        await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Used == 2325 && fixture.Created.Count == 2, "frozen zero recovered at one hour");
+        Check(fixture.Used == 2325 && fixture.Created.Count == 2 && fixture.Active == 0 &&
+            fixture.MaxActive == 1 && fixture.Created[1].Disposed,
+            "each refresh reads live quota from a fresh short-lived runtime");
         Check(fixture.Service.State.Usage.PremiumInteractions!.PercentageText == "3%", "normalization");
-        Check(fixture.Created[0].Disposed && !fixture.Created[0].Active, "old runtime drained");
-        Check(fixture.Store.Read(fixture.Account).Cycles.Single().Days.Single().LastUsed == 2325,
-            "fresh quota persisted");
-        fixture.Clock.ShiftUtc(TimeSpan.FromDays(1));
-        await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Created.Count == 2, "wall clock change must not expire runtime");
-        fixture.Clock.ShiftUtc(TimeSpan.FromDays(-1));
-        fixture.Clock.Advance(TimeSpan.FromHours(4));
-        await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Created.Count == 3 && fixture.MaxActive == 1, "resume recycles only once");
+        var samples = fixture.Store.Read(fixture.Account).Cycles.Single().Samples;
+        Check(samples.Count == 2 && samples[0].Used == 0 && samples[1].Used == 2325,
+            "every refresh sample is persisted chronologically");
+
+        var china = TimeZoneInfo.FindSystemTimeZoneById("China Standard Time");
+        var eastern = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+        var octReset = new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
+        DateTimeOffset Next(string at, TimeZoneInfo zone, DateTimeOffset? reset = null) =>
+            CopilotUsageService.NextScheduledRefreshUtc(DateTimeOffset.Parse(at), zone, reset ?? octReset);
+
+        // Regular HH:01 and HH:31 slots.
+        Check(Next("2026-09-10T10:00:00+08:00", china) ==
+            DateTimeOffset.Parse("2026-09-10T10:01:00+08:00"), "next HH:01");
+        Check(Next("2026-09-10T10:01:00+08:00", china) ==
+            DateTimeOffset.Parse("2026-09-10T10:31:00+08:00"), "HH:01 advances to HH:31");
+        Check(Next("2026-09-10T10:31:00+08:00", china) ==
+            DateTimeOffset.Parse("2026-09-10T11:01:00+08:00"), "HH:31 advances to next HH:01");
+        // Local day wrap-up at 23:59, then 00:01 on the new day.
+        Check(Next("2026-09-10T23:31:02+08:00", china) ==
+            DateTimeOffset.Parse("2026-09-10T23:59:00+08:00"), "daily local 23:59 wrap-up");
+        Check(Next("2026-09-10T23:59:02+08:00", china) ==
+            DateTimeOffset.Parse("2026-09-11T00:01:00+08:00"), "post-midnight 00:01");
+        // Non-reset day before 00:00 GMT skips 07:59 +08; cycle reset day hits 07:59 +08 (23:59 GMT).
+        Check(Next("2026-09-15T07:31:02+08:00", china) ==
+            DateTimeOffset.Parse("2026-09-15T08:01:00+08:00"),
+            "non-reset day must not insert a 23:59 GMT poll");
+        Check(Next("2026-10-01T07:31:02+08:00", china) ==
+            DateTimeOffset.Parse("2026-10-01T07:59:00+08:00"),
+            "cycle reset day must wrap up at ResetDate - 1 minute (23:59 GMT)");
+        Check(Next("2026-10-01T07:59:02+08:00", china) ==
+            DateTimeOffset.Parse("2026-10-01T08:01:00+08:00"),
+            "after 23:59 GMT wrap-up, next slot is 00:01 GMT");
+        // DST spring-forward skips invalid 02:xx local hour; fall-back hits both 01:xx hours.
+        Check(Next("2026-03-08T01:31:00-05:00", eastern) ==
+            DateTimeOffset.Parse("2026-03-08T03:01:00-04:00"), "DST spring-forward skips invalid hour");
+        Check(Next("2026-11-01T01:31:00-04:00", eastern) ==
+            DateTimeOffset.Parse("2026-11-01T01:01:00-05:00"), "DST fall-back polls repeated hour");
     }
 
     private static async Task LoginAndCoalescing(Logger log)
     {
         using var fixture = new Fixture(log);
         await fixture.Service.RequestRefreshAsync();
-        fixture.Clock.Advance(TimeSpan.FromMinutes(30));
         var entered = Signal();
         var release = Signal();
-        fixture.Created[0].BeforeQuota = async token =>
+        fixture.Configure = runtime =>
         {
-            entered.TrySetResult();
-            await release.Task.WaitAsync(token);
+            if (fixture.Created.Count == 2)
+                runtime.BeforeQuota = async token =>
+                {
+                    entered.TrySetResult();
+                    await release.Task.WaitAsync(token);
+                };
         };
         var refresh = fixture.Service.RequestRefreshAsync();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -74,15 +104,10 @@ internal static class UsageServiceFixture
         Check(ReferenceEquals(login, fixture.Service.RequestRefreshAsync()), "refresh joins pending login");
         release.TrySetResult();
         await Task.WhenAll(refresh, login);
-        Check(fixture.Logins == 1 && fixture.Created.Count == 2 && fixture.Used == 300,
-            "login serialized and replaced runtime");
-        Check(fixture.MaxActive == 1 && !fixture.Service.State.IsLoggingIn, "login finishes cleanly");
-        fixture.Clock.Advance(TimeSpan.FromMinutes(30));
-        await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Created.Count == 2, "login resets age window");
-        fixture.Clock.Advance(TimeSpan.FromMinutes(30));
-        await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Created.Count == 3, "hour since login expires runtime");
+        Check(fixture.Logins == 1 && fixture.Created.Count == 3 && fixture.Used == 300,
+            "login serialized and read fresh state");
+        Check(fixture.Active == 0 && fixture.MaxActive == 1 && !fixture.Service.State.IsLoggingIn,
+            "login finishes cleanly with no lingering runtime");
     }
 
     private static async Task FailedStartup(Logger log)
@@ -99,52 +124,62 @@ internal static class UsageServiceFixture
         await fixture.Service.RequestRefreshAsync();
         var previous = fixture.Service.State;
         Check(previous.Status == CopilotUsageStatus.Ready && fixture.Created.Count == 2, "startup retry");
-        fixture.Clock.Advance(TimeSpan.FromHours(1));
+        fixture.Clock.Advance(TimeSpan.FromMinutes(30));
         fixture.Configure = runtime => runtime.BeforeStart =
-            _ => Task.FromException(new IOException("fixture replacement failure"));
+            _ => Task.FromException(new IOException("fixture refresh failure"));
         await fixture.Service.RequestRefreshAsync();
         Check(fixture.Service.State.Status == CopilotUsageStatus.Error &&
             fixture.Service.State.Usage == previous.Usage &&
             fixture.Service.State.RefreshedAt == previous.RefreshedAt,
-            "replacement failure retains old values without marking fresh");
-        Check(fixture.Store.Read(fixture.Account).Cycles.Single().Days.Single().LastUsed == 100,
+            "refresh failure retains old values without marking fresh");
+        Check(fixture.Store.Read(fixture.Account).Cycles.Single().Samples.Single().Used == 100,
             "failure does not append a synthetic zero");
         fixture.Configure = null;
         fixture.UpstreamUsed = 200;
         await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Used == 200 && fixture.Active == 1 && fixture.MaxActive == 1, "replacement retry");
+        Check(fixture.Used == 200 && fixture.Active == 0 && fixture.MaxActive == 1, "refresh retry");
     }
 
     private static async Task FailedStop(Logger log)
     {
         using var fixture = new Fixture(log);
+        fixture.Configure = runtime => runtime.BeforeStop =
+            () => Task.FromException(new IOException("fixture graceful stop failure"));
         await fixture.Service.RequestRefreshAsync();
         var first = fixture.Created[0];
-        first.BeforeStop = () => Task.FromException(new IOException("fixture graceful stop failure"));
-        fixture.Clock.Advance(TimeSpan.FromHours(1));
-        await fixture.Service.RequestRefreshAsync();
-        Check(first.ForcedStops == 1 && first.Disposed && fixture.Created.Count == 2,
+        Check(first.ForcedStops == 1 && first.Disposed && fixture.Active == 0,
             "graceful failure uses forced cleanup");
 
-        var second = fixture.Created[1];
-        second.BeforeStop = () => Task.FromException(new IOException("fixture graceful stop failure"));
-        second.BeforeForceStop = () => Task.FromException(new IOException("fixture forced stop failure"));
-        fixture.Clock.Advance(TimeSpan.FromHours(1));
+        Runtime? second = null;
+        fixture.Configure = runtime =>
+        {
+            second = runtime;
+            runtime.BeforeStop = () => Task.FromException(new IOException("fixture graceful stop failure"));
+            runtime.BeforeForceStop = () => Task.FromException(new IOException("fixture forced stop failure"));
+        };
         await fixture.Service.RequestRefreshAsync();
         Check(fixture.Service.State.Status == CopilotUsageStatus.Error &&
-            fixture.Created.Count == 2 && second.Active && !second.Disposed,
-            "failed cleanup prevents overlapping replacement");
-        second.BeforeStop = null;
+            fixture.Created.Count == 2 && second is { Active: true, Disposed: false },
+            "failed cleanup retains lingering runtime for retry");
+        fixture.Configure = null;
+        second!.BeforeStop = null;
         second.BeforeForceStop = null;
         fixture.UpstreamUsed = 500;
         await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Used == 500 && second.Disposed && fixture.MaxActive == 1,
-            "cleanup retries before creating another runtime");
+        Check(fixture.Used == 500 && second.Disposed && fixture.Active == 0 && fixture.MaxActive == 1,
+            "cleanup retries lingering runtime before creating another");
 
-        var third = fixture.Created[2];
-        third.BeforeStop = () => Task.FromException(new IOException("fixture shutdown stop failure"));
+        Runtime? third = null;
+        fixture.Configure = runtime =>
+        {
+            third = runtime;
+            runtime.BeforeStop = () => Task.FromException(new IOException("fixture graceful stop failure"));
+            runtime.BeforeForceStop = () => Task.FromException(new IOException("fixture forced stop failure"));
+        };
+        await fixture.Service.RequestRefreshAsync();
+        third!.BeforeForceStop = null;
         fixture.Service.Shutdown();
-        Check(third.ForcedStops == 1 && third.Disposed && fixture.Active == 0, "shutdown forced cleanup");
+        Check(third.ForcedStops == 2 && third.Disposed && fixture.Active == 0, "shutdown forced cleanup");
     }
 
     private static async Task CancellationAndQueuedPublication(Logger log)
@@ -153,7 +188,6 @@ internal static class UsageServiceFixture
         {
             await fixture.Service.RequestRefreshAsync();
             var before = fixture.Service.State;
-            fixture.Clock.Advance(TimeSpan.FromHours(1));
             var entered = Signal();
             fixture.Configure = runtime => runtime.BeforeStart = async token =>
             {
@@ -165,32 +199,35 @@ internal static class UsageServiceFixture
             fixture.Service.Shutdown();
             await refresh;
             Check(fixture.Active == 0 && fixture.Created.All(runtime => runtime.Disposed),
-                "cancellation during replacement cleans runtimes");
+                "cancellation during startup cleans runtimes");
             Check(fixture.Service.State.RefreshedAt == before.RefreshedAt, "cancelled read never completes");
         }
         using (var fixture = new Fixture(log))
         {
-            await fixture.Service.RequestRefreshAsync();
-            fixture.Clock.Advance(TimeSpan.FromHours(1));
             var entered = Signal();
             var release = Signal();
-            var runtime = fixture.Created.Single();
-            runtime.BeforeStop = () =>
+            Runtime? runtime = null;
+            fixture.Configure = created =>
             {
-                entered.TrySetResult();
-                return release.Task;
-            };
-            runtime.BeforeForceStop = () =>
-            {
-                release.TrySetResult();
-                return Task.CompletedTask;
+                runtime = created;
+                created.BeforeStop = () =>
+                {
+                    entered.TrySetResult();
+                    return release.Task;
+                };
+                created.BeforeForceStop = () =>
+                {
+                    release.TrySetResult();
+                    return Task.CompletedTask;
+                };
             };
             var refresh = fixture.Service.RequestRefreshAsync();
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             fixture.Service.Shutdown();
             await refresh;
-            Check(runtime.ForcedStops == 1 && fixture.Created.Count == 1 && fixture.Active == 0,
-                "cancellation during cleanup does not create replacement");
+            Check(runtime!.ForcedStops == 1 && fixture.Created.Count == 1 && fixture.Active == 0 &&
+                fixture.Service.State.RefreshedAt is null,
+                "cancellation during cleanup forces stop without publishing");
         }
         var queue = new ConcurrentQueue<Action>();
         using (var fixture = new Fixture(log, queue.Enqueue))
@@ -208,31 +245,24 @@ internal static class UsageServiceFixture
         }
     }
 
-    private static async Task SlowStopAndSuccessfulStartAge(Logger log)
+    private static async Task SlowStop(Logger log)
     {
         using var fixture = new Fixture(log);
-        fixture.Configure = runtime => runtime.BeforeStart = _ =>
-        {
-            fixture.Clock.Advance(TimeSpan.FromMinutes(15));
-            return Task.CompletedTask;
-        };
-        await fixture.Service.RequestRefreshAsync();
-        fixture.Configure = null;
-        fixture.Clock.Advance(TimeSpan.FromMinutes(45));
-        await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Created.Count == 1, "age starts after successful startup, not creation");
-        var runtime = fixture.Created[0];
         var release = Signal();
-        runtime.BeforeStop = () => release.Task;
-        runtime.BeforeForceStop = () =>
+        Runtime? runtime = null;
+        fixture.Configure = created =>
         {
-            release.TrySetResult();
-            return Task.CompletedTask;
+            runtime = created;
+            created.BeforeStop = () => release.Task;
+            created.BeforeForceStop = () =>
+            {
+                release.TrySetResult();
+                return Task.CompletedTask;
+            };
         };
-        fixture.Clock.Advance(TimeSpan.FromMinutes(15));
         await fixture.Service.RequestRefreshAsync();
-        Check(runtime.ForcedStops == 1 && runtime.Disposed && fixture.Created.Count == 2 &&
-            fixture.MaxActive == 1, "hung graceful stop is bounded and forced before replacement");
+        Check(runtime!.ForcedStops == 1 && runtime.Disposed && fixture.Active == 0 &&
+            fixture.MaxActive == 1, "hung graceful stop is bounded and forced");
     }
 
     private static async Task ResponseStates(Logger log)
@@ -242,28 +272,50 @@ internal static class UsageServiceFixture
             fixture.Configure = runtime => runtime.Quota = null;
             await fixture.Service.RequestRefreshAsync();
             Check(fixture.Service.State.Status == CopilotUsageStatus.Ready &&
-                fixture.Service.State.Usage.IsEmpty, "missing quota stays unavailable");
+                fixture.Service.State.Usage.IsEmpty && fixture.Active == 0,
+                "missing quota stays unavailable");
         }
         using (var fixture = new Fixture(log))
         {
             fixture.Configure = runtime => runtime.Authenticated = false;
             await fixture.Service.RequestRefreshAsync();
             Check(fixture.Service.State.Status == CopilotUsageStatus.Unauthenticated &&
-                fixture.Created[0].QuotaReads == 0, "unauthenticated does not read quota");
+                fixture.Created[0].QuotaReads == 0 && fixture.Active == 0,
+                "unauthenticated does not read quota and stops runtime");
         }
         using (var fixture = new Fixture(log))
         {
             fixture.Reset = fixture.Clock.GetUtcNow().AddDays(-1);
             await fixture.Service.RequestRefreshAsync();
-            await fixture.Service.RequestRefreshAsync();
             Check(fixture.Used == 0 && fixture.Service.State.Usage.PremiumInteractions!.ResetIsEstimated &&
-                fixture.Created.Count == 1, "zero and invalid reset do not trigger recycling");
+                fixture.Created.Count == 1, "zero and invalid reset normalize without extra boundary retry");
             var previous = fixture.Service.State;
-            fixture.Created[0].BeforeQuota =
+            fixture.Configure = runtime => runtime.BeforeQuota =
                 _ => Task.FromException(new IOException("fixture quota failure"));
             await fixture.Service.RequestRefreshAsync();
             Check(fixture.Service.State.Status == CopilotUsageStatus.Error &&
-                fixture.Service.State.RefreshedAt == previous.RefreshedAt, "quota error is not fresh success");
+                fixture.Service.State.RefreshedAt == previous.RefreshedAt &&
+                fixture.Active == 0, "quota error cleans runtime and is not fresh success");
+        }
+        using (var fixture = new Fixture(log))
+        {
+            fixture.UpstreamUsed = 100;
+            fixture.Configure = runtime => runtime.Quota!["premium_interactions"].ResetDate =
+                fixture.Clock.GetUtcNow().AddMilliseconds(500);
+            await fixture.Service.RequestRefreshAsync();
+            Check(fixture.Service.State.Usage.PremiumInteractions!.ResetIsEstimated &&
+                fixture.Service.State.Usage.PremiumInteractions.ResetDate ==
+                    new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero),
+                "clock-skewed snapshot timestamp falls back to monthly reset");
+            fixture.Clock.Advance(TimeSpan.FromMinutes(30));
+            fixture.UpstreamUsed = 250;
+            await fixture.Service.RequestRefreshAsync();
+            var cycles = fixture.Store.Read(fixture.Account).Cycles;
+            Check(cycles.Count == 1 &&
+                cycles[0].Samples.Count == 2 &&
+                cycles[0].Samples[0].Used == 100 &&
+                cycles[0].Samples[1].Used == 250,
+                "refreshes with skewed snapshot timestamps stay in one cycle");
         }
     }
 
@@ -283,11 +335,12 @@ internal static class UsageServiceFixture
                 };
         };
         await fixture.Service.RequestRefreshAsync();
-        Check(fixture.Created.Count == 2 && fixture.Used == 75 && fixture.MaxActive == 1,
-            "boundary retry reads from a new runtime, not frozen old quota");
+        Check(fixture.Created.Count == 2 && fixture.Used == 75 && fixture.Active == 0 &&
+            fixture.MaxActive == 1,
+            "boundary retry reads from a new runtime, not pre-reset quota");
         Check(fixture.Service.State.Usage.PremiumInteractions!.ReadStartedAt >= fixture.Reset,
             "boundary retry records new read start");
-        Check(fixture.Store.Read(fixture.Account).Cycles.Single().Days.Single().LastUsed == 75,
+        Check(fixture.Store.Read(fixture.Account).Cycles.Single().Samples.Single().Used == 75,
             "only current-cycle value recorded");
     }
 

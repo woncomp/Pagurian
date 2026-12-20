@@ -15,8 +15,7 @@ namespace Pagurian.Modules.Copilot;
 // operations so account changes cannot race a quota read.
 internal sealed class CopilotUsageService : ICopilotUsageSource
 {
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan RuntimeLifetime = TimeSpan.FromHours(1);
+    private static readonly TimeSpan MaxScheduleWait = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan OperationShutdownTimeout =
         TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ClientShutdownTimeout =
@@ -27,6 +26,7 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
     private readonly CopilotUsageHistoryStore _history;
     private readonly Func<ICopilotUsageRuntime> _createClient;
     private readonly TimeProvider _clock;
+    private readonly Func<TimeZoneInfo> _zone;
     private readonly Action<Action>? _dispatchOverride;
     private readonly Func<CancellationToken, Task>? _loginOverride;
 
@@ -34,7 +34,6 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
     private Action<Action>? _dispatch;
     private Logger? _log;
     private ICopilotUsageRuntime? _client;
-    private long? _clientStartedAt;
     private Process? _loginProcess;
     private Task? _periodicTask;
     private Task? _refreshTask;
@@ -50,19 +49,28 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
     {
         _createClient = () => new CopilotUsageRuntime(CopilotModule.CopilotRuntimePath);
         _clock = TimeProvider.System;
+        _zone = ReadLocalZone;
         _history = new();
     }
 
     internal CopilotUsageService(
         Func<ICopilotUsageRuntime> createClient, TimeProvider clock,
         CopilotUsageHistoryStore history, Action<Action> dispatch,
-        Func<CancellationToken, Task> login)
+        Func<CancellationToken, Task> login,
+        Func<TimeZoneInfo>? zone = null)
     {
         _createClient = createClient;
         _clock = clock;
+        _zone = zone ?? ReadLocalZone;
         _history = history;
         _dispatchOverride = dispatch;
         _loginOverride = login;
+    }
+
+    private static TimeZoneInfo ReadLocalZone()
+    {
+        TimeZoneInfo.ClearCachedData();
+        return TimeZoneInfo.Local;
     }
 
     public void Start(Logger log) => Start(log, poll: true);
@@ -164,18 +172,91 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
         try
         {
             await RequestRefreshAsync().ConfigureAwait(false);
-            using var timer = new PeriodicTimer(RefreshInterval);
-            while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+            var cursor = _clock.GetUtcNow();
+            while (!token.IsCancellationRequested && IsCurrent(generation))
             {
+                var target = NextScheduledRefreshUtc(
+                    cursor, _zone(), State.Usage.PremiumInteractions?.ResetDate);
+                var now = _clock.GetUtcNow();
+                if (now < target)
+                {
+                    var wait = target - now;
+                    if (wait > MaxScheduleWait)
+                        wait = MaxScheduleWait;
+                    await Task.Delay(wait, _clock, token).ConfigureAwait(false);
+                    continue;
+                }
+
                 if (!IsCurrent(generation))
                     return;
 
                 await RequestRefreshAsync().ConfigureAwait(false);
+                var completedAt = _clock.GetUtcNow();
+                cursor = completedAt > target ? completedAt : target;
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
+    }
+
+    internal static DateTimeOffset NextScheduledRefreshUtc(
+        DateTimeOffset afterUtc,
+        TimeZoneInfo zone,
+        DateTimeOffset? cycleResetUtc)
+    {
+        var utcAfter = afterUtc.ToUniversalTime();
+        var bestUtc = utcAfter.AddHours(2);
+        var localAfter = TimeZoneInfo.ConvertTime(utcAfter, zone);
+        var baseDate = DateOnly.FromDateTime(localAfter.DateTime);
+
+        for (var dayOffset = 0; dayOffset <= 1; dayOffset++)
+        {
+            var date = baseDate.AddDays(dayOffset);
+            for (var hour = 0; hour < 24; hour++)
+            {
+                AddLocalSlot(date, hour, 1, zone, utcAfter, ref bestUtc);
+                AddLocalSlot(date, hour, 31, zone, utcAfter, ref bestUtc);
+            }
+            AddLocalSlot(date, 23, 59, zone, utcAfter, ref bestUtc);
+        }
+
+        var effectiveReset = cycleResetUtc is { } reset && reset > utcAfter
+            ? reset.ToUniversalTime()
+            : CopilotUsageNormalizer.DefaultNextResetUtc(utcAfter);
+        var preResetUtc = effectiveReset.AddMinutes(-1);
+        if (preResetUtc > utcAfter && preResetUtc < bestUtc)
+            bestUtc = preResetUtc;
+
+        return bestUtc;
+    }
+
+    private static void AddLocalSlot(
+        DateOnly date,
+        int hour,
+        int minute,
+        TimeZoneInfo zone,
+        DateTimeOffset afterUtc,
+        ref DateTimeOffset bestUtc)
+    {
+        var local = new DateTime(
+            date.Year, date.Month, date.Day, hour, minute, 0, DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(local))
+            return;
+        if (zone.IsAmbiguousTime(local))
+        {
+            foreach (var offset in zone.GetAmbiguousTimeOffsets(local))
+            {
+                var candidate = new DateTimeOffset(local, offset).ToUniversalTime();
+                if (candidate > afterUtc && candidate < bestUtc)
+                    bestUtc = candidate;
+            }
+            return;
+        }
+
+        var instant = new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+        if (instant > afterUtc && instant < bestUtc)
+            bestUtc = instant;
     }
 
     internal Task RequestRefreshAsync()
@@ -283,8 +364,8 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
             entered = true;
             Publish(generation, state => state.BeginLogin());
 
-            // Recreate the SDK runtime after the official CLI writes the shared
-            // credential store so the next status read observes the new account.
+            // Drain any lingering failed-stop runtime before launching the
+            // official CLI sign-in flow and reading the new account state.
             await StopClientAsync(token).ConfigureAwait(false);
             await (_loginOverride is null
                 ? RunOfficialLoginAsync(token)
@@ -315,9 +396,11 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
         CancellationToken token,
         bool finishLogin)
     {
-        var client = await EnsureClientAsync(token).ConfigureAwait(false);
-        var auth = await client.GetAuthStatusAsync(token).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
+        var (auth, readStartedAt, quota) = await ReadWithTransientClientAsync(
+            token,
+            authenticatedAccount => Publish(
+                generation, state => state.WithAccount(authenticatedAccount)))
+            .ConfigureAwait(false);
         var account = auth.Account;
         var refreshedAt = _clock.GetUtcNow();
 
@@ -333,28 +416,19 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
             return;
         }
 
-        Publish(generation, state => state.WithAccount(account));
-        var readStartedAt = _clock.GetUtcNow();
-        var quota = await client.GetQuotaAsync(token).ConfigureAwait(false);
-        token.ThrowIfCancellationRequested();
         var premium = NormalizePremiumInteractions(quota);
         if (premium?.ResetDate is { } reset && readStartedAt < reset.AddMonths(-1))
         {
             // A request spanning reset can normalize into the next fallback
-            // cycle. Read once more *after* the boundary, within the existing
-            // serialized operation; do not rely on a coalesced Refresh request
-            // to start another read while this task is still completing.
-            _log?.Info("Copilot usage runtime recycle reason=cycle-boundary.");
-            await StopClientAsync(token).ConfigureAwait(false);
-            client = await EnsureClientAsync(token).ConfigureAwait(false);
-            auth = await client.GetAuthStatusAsync(token).ConfigureAwait(false);
+            // cycle. Read once more *after* the boundary with a fresh short-lived
+            // runtime inside the existing serialized operation.
+            _log?.Info("Copilot usage runtime retry reason=cycle-boundary.");
+            (auth, readStartedAt, quota) = await ReadWithTransientClientAsync(token)
+                .ConfigureAwait(false);
             if (!auth.IsAuthenticated || auth.Account.Login != account.Login ||
                 auth.Account.Host != account.Host)
                 throw new InvalidOperationException(
                     "The Copilot account changed while refreshing the usage cycle. Retry.");
-            readStartedAt = _clock.GetUtcNow();
-            quota = await client.GetQuotaAsync(token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
             premium = NormalizePremiumInteractions(quota);
             if (premium?.ResetDate is { } nextReset && readStartedAt < nextReset.AddMonths(-1))
                 throw new InvalidDataException("Copilot quota still predates its usage cycle after retry.");
@@ -367,7 +441,7 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
         {
             history = premium is null
                 ? _history.Read(account)
-                : _history.Record(account, premium, _clock.GetUtcNow(), TimeZoneInfo.Local);
+                : _history.Record(account, premium, _clock.GetUtcNow());
         }
         catch (Exception error) when (
             error is IOException or UnauthorizedAccessException or JsonException)
@@ -389,48 +463,57 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
                 history));
     }
 
-    private async Task<ICopilotUsageRuntime> EnsureClientAsync(
-        CancellationToken token)
+    private async Task<(
+        CopilotUsageAuthentication Auth,
+        DateTimeOffset ReadStartedAt,
+        IDictionary<string, AccountQuotaSnapshot>? Quota)> ReadWithTransientClientAsync(
+        CancellationToken token,
+        Action<CopilotUsageAccount>? onAuthenticated = null)
     {
+        await StopClientAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        ICopilotUsageRuntime? existing;
-        long? startedAt;
-        lock (_sync)
-        {
-            existing = _client;
-            startedAt = _clientStartedAt;
-        }
-        if (existing is not null)
-        {
-            var age = startedAt is { } started
-                ? _clock.GetElapsedTime(started) : (TimeSpan?)null;
-            if (age is { } elapsed && elapsed < RuntimeLifetime)
-                return existing;
-            _log?.Info("Copilot usage runtime recycle reason=" +
-                (age is null ? "incomplete-start" : "hourly") +
-                " ageSeconds=" + (age?.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) ?? "<null>"));
-            await StopClientAsync(token).ConfigureAwait(false);
-        }
 
-        token.ThrowIfCancellationRequested();
         var client = _createClient();
         lock (_sync)
             _client = client;
 
+        var stopAttempted = false;
         try
         {
             await client.StartAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            lock (_sync)
-                if (ReferenceEquals(_client, client))
-                    _clientStartedAt = _clock.GetTimestamp();
-            _log?.Info("Copilot usage runtime started; hourly age window reset.");
-            return client;
+            var auth = await client.GetAuthStatusAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (!auth.IsAuthenticated)
+            {
+                stopAttempted = true;
+                await StopClientAsync(token).ConfigureAwait(false);
+                return (auth, default, null);
+            }
+
+            onAuthenticated?.Invoke(auth.Account);
+            var readStartedAt = _clock.GetUtcNow();
+            var quota = await client.GetQuotaAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            stopAttempted = true;
+            await StopClientAsync(token).ConfigureAwait(false);
+            return (auth, readStartedAt, quota);
         }
-        catch
+        finally
         {
-            await StopClientAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
+            if (!stopAttempted)
+            {
+                try
+                {
+                    await StopClientAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception cleanupError)
+                {
+                    _log?.Warn(
+                        "Copilot SDK cleanup after refresh failure did not complete " +
+                        $"({Describe(cleanupError)}).");
+                }
+            }
         }
     }
 
@@ -553,10 +636,7 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
     {
         ICopilotUsageRuntime? client;
         lock (_sync)
-        {
             client = _client;
-            _clientStartedAt = null;
-        }
         if (client is null)
             return;
 
@@ -564,10 +644,7 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
         lock (_sync)
         {
             if (ReferenceEquals(_client, client))
-            {
                 _client = null;
-                _clientStartedAt = null;
-            }
         }
         token.ThrowIfCancellationRequested();
     }
@@ -629,7 +706,6 @@ internal sealed class CopilotUsageService : ICopilotUsageSource
         {
             var client = _client;
             _client = null;
-            _clientStartedAt = null;
             return client;
         }
     }
