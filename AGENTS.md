@@ -216,8 +216,8 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
   shared). Dragging an icon across halves moves it between trays. The draft
   is a list of per-display trays; the display button at the right end of the
   Tray
-  container's title row (text + up/down chevron) expands the tray card
-  upward to reveal an inline display layout — a scaled preview of the
+  container's title row (text + down/up chevron) expands the tray card
+  downward to reveal an inline display layout — a scaled preview of the
   physical display layout (friendly names, never display numbers;
   disconnected configured displays listed below, one row per display
   covering both edges)

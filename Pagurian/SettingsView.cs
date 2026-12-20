@@ -1535,7 +1535,7 @@ class SettingsView : Component
                     .HAlign(HorizontalAlignment.Right)
                     .Grid(row: 0, column: 1),
             ]);
-        var chevron = layoutExpanded ? "\uE70D" : "\uE70E";
+        var chevron = layoutExpanded ? "\uE70E" : "\uE70D";
         var displayButton = Button(
                 HStack(4,
                         TextBlock(TrayLabel(selectedTrayId, out _))
@@ -1554,10 +1554,9 @@ class SettingsView : Component
             .VAlign(VerticalAlignment.Center)
             .Grid(row: 0, column: 1);
 
-        var trayChildren = new List<Element>();
-        if (layoutExpanded)
-            trayChildren.Add(BuildDisplayLayoutPanel());
-        trayChildren.Add(Grid(
+        var trayChildren = new List<Element>
+        {
+            Grid(
                 [GridSize.Star(), GridSize.Auto],
                 [GridSize.Auto],
                 [
@@ -1566,13 +1565,16 @@ class SettingsView : Component
                         .VAlign(VerticalAlignment.Center)
                         .Grid(row: 0, column: 0),
                     displayButton,
-                ]));
-        trayChildren.Add(zoneCaptions.Margin(0, 8, 0, 0));
-        trayChildren.Add(Body("Drag module icons into either tray to add them. The right tray sits left of the system clock and notification area. An insertion line shows the pending position; drop a Tray icon onto the Modules panel to remove it. With the display layout expanded, hover a dragged icon over a display to switch to it, then drop into its tray; dropping onto a display itself only switches and does not move the icon.")
-            .TextWrapping(TextWrapping.WrapWholeWords)
-            .Foreground(Theme.SecondaryText)
-            .Margin(0, 4, 0, 0));
-        trayChildren.Add(trayColumns);
+                ]),
+            zoneCaptions.Margin(0, 8, 0, 0),
+            Body("Drag module icons into either tray to add them. The right tray sits left of the system clock and notification area. An insertion line shows the pending position; drop a Tray icon onto the Modules panel to remove it. With the display layout expanded, hover a dragged icon over a display to switch to it, then drop into its tray; dropping onto a display itself only switches and does not move the icon.")
+                .TextWrapping(TextWrapping.WrapWholeWords)
+                .Foreground(Theme.SecondaryText)
+                .Margin(0, 4, 0, 0),
+            trayColumns,
+        };
+        if (layoutExpanded)
+            trayChildren.Add(BuildDisplayLayoutPanel());
 
         var trayFooter = Border(FlexColumn(trayChildren.ToArray()))
             .Padding(24, 12, 24, 16)
@@ -1755,15 +1757,16 @@ class SettingsView : Component
 
             return FlexColumn(
                 [
-                    .. content
-                        .Select((element, index) => element.Margin(0, index == 0 ? 0 : 8, 0, 0)),
                     Border(null)
                         .Height(1)
                         .Background(Theme.DividerStroke)
+                        .Margin(0, 0, 0, 12)
                         .AccessibilityHidden()
                         .WithKey("display-layout-divider"),
+                    .. content
+                        .Select((element, index) => element.Margin(0, index == 0 ? 0 : 8, 0, 0)),
                 ])
-                .Margin(0, 0, 0, 12)
+                .Margin(0, 12, 0, 0)
                 .WithKey("display-layout-panel");
         }
 
