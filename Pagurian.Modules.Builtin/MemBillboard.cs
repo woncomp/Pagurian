@@ -8,7 +8,7 @@ using Pagurian.Sdk;
 using static Microsoft.UI.Reactor.Factories;
 using ReactorTheme = Microsoft.UI.Reactor.Core.Theme;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
 // Memory details billboard: used/total summary and the top processes by
 // working set. Re-renders on every sampler snapshot; opening it switches the
@@ -27,7 +27,9 @@ class MemBillboard : Billboard
         get
         {
             var processCount = Math.Min(
-                MetricsSettings.TopProcesses(Shell.Settings),
+                MetricsSettings.TopProcesses(
+                    Shell.Settings,
+                    MetricsSettings.DefaultMemoryTopProcesses),
                 SystemMetricsTracker.Memory?.TopProcesses.Count ?? 0);
 
             return Math.Clamp(
@@ -80,7 +82,9 @@ class MemBillboard : Billboard
             var usedGb = memory.UsedBytes / (1024.0 * 1024.0 * 1024.0);
             var totalGb = memory.TotalBytes / (1024.0 * 1024.0 * 1024.0);
             var visibleProcesses = memory.TopProcesses
-                .Take(MetricsSettings.TopProcesses(Shell.Settings))
+                .Take(MetricsSettings.TopProcesses(
+                    Shell.Settings,
+                    MetricsSettings.DefaultMemoryTopProcesses))
                 .ToList();
             var processRows = visibleProcesses
                 .Select((process, index) =>

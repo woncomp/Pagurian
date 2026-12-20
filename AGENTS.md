@@ -91,13 +91,13 @@ installer + per-session dynamic cells).
   `IThemeService`, `ShellMessage`, `Logger`, `TextMeasurement`,
   `ModuleAssets`, `MessageBoxes`. `[InternalsVisibleTo("Pagurian")]` hides
   the host infrastructure members from modules.
-- `Pagurian.Modules.Hello` / `.Metrics` / `.Copilot` — the first-party
-  modules. Each has a `DeployToHostModules` post-build target creating its
-  self-contained folder under the host output's `modules\` folder. The
-  `Pagurian.Modules.Hello` project (kept under its historical name so the
-  module bundle identity is stable) ships the **World Clock** module: types
-  `WorldClockModule`/`WorldClockShell`/etc. under the `Pagurian.Modules.Hello`
-  namespace, kind id `Pagurian.Modules.Hello.WorldClockShell`.
+- `Pagurian.Modules.Builtin` / `.Copilot` — the first-party modules. Each has
+  a `DeployToHostModules` post-build target creating its self-contained folder
+  under the host output's `modules\` folder. Builtin provides World Clock,
+  CPU, and MEM shells under the `Pagurian.Modules.Builtin` namespace; the
+  shell kinds are `WorldClockShell`, `CpuShell`, and `MemShell`. CPU and MEM
+  default to 5 and 10 top processes respectively; explicit settings remain
+  clamped to 1-20.
 
 All projects target `net10.0-windows10.0.22621.0`, `UseWinUI`, platforms
 x64;ARM64, Microsoft.UI.Reactor 0.1.0-preview.12. Each module loads in a
@@ -151,8 +151,8 @@ Reactor package versions must match exactly. See `docs/External-Modules.md`.
   duplicates are logged and skipped. The same kind twice = two instances.
   `settings` passes through to `Shell.Settings` verbatim (reserved). A legacy
   flat `"tray"` array maps to the primary left tray in memory (rewritten as v2
-  on the next Save). A missing file is seeded with only
-  the World Clock shell (tracking local time) and a random id; an existing
+  on the next Save). A missing file is seeded with CPU, MEM and World Clock
+  shells with distinct random ids; an existing
   file is only ever modified
   through `Save(groups)` (temp file + atomic move, called by the Shell
   editor), and the host never auto-adds discovered shells. `NextId(taken)`
@@ -581,6 +581,16 @@ public sealed class MyShell : Shell
   no actual SDK runtime/authentication calls.
 - The codebase mirrors `D:\Workspace\gitea_backup\Tea` (`Tea.Gui` project):
   same csproj settings and Reactor version.
+
+## Builtin metrics
+
+`SystemMetricsTracker` samples CPU and memory independently every 10 seconds
+when their respective billboards are closed and every second while visible.
+Visibility, not keyboard focus, controls the interval. After establishing a
+CPU baseline, sample again after one second to compute the first delta.
+Windows kernel time includes idle time: subtract idle from kernel plus user
+time to get busy time. Normalize process CPU time by elapsed wall time and
+logical processor count. Rank memory use by working set, not private bytes.
 
 ## Docs
 

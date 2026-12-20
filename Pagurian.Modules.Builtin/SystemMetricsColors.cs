@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml.Media;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
 static class SystemMetricsColors
 {

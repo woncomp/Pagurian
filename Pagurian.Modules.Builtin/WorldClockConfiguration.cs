@@ -5,7 +5,7 @@ using Pagurian.Sdk;
 using ReactorTheme = Microsoft.UI.Reactor.Core.Theme;
 using static Microsoft.UI.Reactor.Factories;
 
-namespace Pagurian.Modules.Hello;
+namespace Pagurian.Modules.Builtin;
 
 class WorldClockConfiguration : ShellConfiguration
 {

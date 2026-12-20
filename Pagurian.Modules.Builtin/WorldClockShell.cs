@@ -1,6 +1,6 @@
 using Pagurian.Sdk;
 
-namespace Pagurian.Modules.Hello;
+namespace Pagurian.Modules.Builtin;
 
 // One World Clock shell instance tracks one city: drag additional instances
 // into the tray for more cities. The cell renders that city's time over its

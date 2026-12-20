@@ -1,17 +1,17 @@
 using Pagurian.Sdk;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
-[PagurianModule(DisplayName = "System Metrics")]
-public sealed class MetricsModule : PagurianModule
+[PagurianModule(DisplayName = "Builtin")]
+public sealed class BuiltinModule : PagurianModule
 {
     // Module singleton: the shells fetch the shared tracker through it (the
     // default [Shell] factory requires parameterless constructors).
-    public static MetricsModule Instance { get; private set; } = null!;
+    public static BuiltinModule Instance { get; private set; } = null!;
 
     private int _activeShells;
 
-    public MetricsModule()
+    public BuiltinModule()
     {
         Instance = this;
     }

@@ -1,6 +1,6 @@
 using Pagurian.Sdk;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
 [Shell(
     DisplayName = "CPU Load",
@@ -10,11 +10,11 @@ public sealed class CpuShell : Shell
 {
     public override void Startup()
     {
-        MetricsModule.Instance.ShellStarted();
+        BuiltinModule.Instance.ShellStarted();
         AddCell(new CpuMetricsCell());
     }
 
     public override void OnSettingsChanged() => SystemMetricsTracker.NotifyChanged();
 
-    public override void Shutdown() => MetricsModule.Instance.ShellStopped();
+    public override void Shutdown() => BuiltinModule.Instance.ShellStopped();
 }

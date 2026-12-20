@@ -8,7 +8,7 @@ using Pagurian.Sdk;
 using static Microsoft.UI.Reactor.Factories;
 using ReactorTheme = Microsoft.UI.Reactor.Core.Theme;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
 // CPU details billboard: overall load, per-logical-processor gauges, and the
 // top processes. Re-renders on every sampler snapshot, so it stays live
@@ -33,7 +33,9 @@ class CpuBillboard : Billboard
             var processorRowCount =
                 (processorCount + ProcessorColumns - 1) / ProcessorColumns;
             var processCount = Math.Min(
-                MetricsSettings.TopProcesses(Shell.Settings),
+                MetricsSettings.TopProcesses(
+                    Shell.Settings,
+                    MetricsSettings.DefaultCpuTopProcesses),
                 cpu?.TopProcesses.Count ?? 0);
 
             return Math.Clamp(
@@ -118,7 +120,9 @@ class CpuBillboard : Billboard
                     .Foreground(ReactorTheme.SecondaryText);
 
             var visibleProcesses = cpu.TopProcesses
-                .Take(MetricsSettings.TopProcesses(Shell.Settings))
+                .Take(MetricsSettings.TopProcesses(
+                    Shell.Settings,
+                    MetricsSettings.DefaultCpuTopProcesses))
                 .ToList();
             var processRows = visibleProcesses
                 .Select((process, index) =>

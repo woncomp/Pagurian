@@ -1,6 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
+set "ROOT=%~dp0"
 set "CONFIG=Release"
 if not "%~1"=="" set "CONFIG=%~1"
 
@@ -19,9 +20,7 @@ if errorlevel 1 (
 )
 
 rem Build and deploy the modules next to the host exe
-call :DeployModule Pagurian.Modules.Hello
-if errorlevel 1 exit /b 1
-call :DeployModule Pagurian.Modules.Metrics
+call :DeployModule Pagurian.Modules.Builtin
 if errorlevel 1 exit /b 1
 call :DeployModule Pagurian.Modules.Copilot
 if errorlevel 1 exit /b 1

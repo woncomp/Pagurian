@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 
-namespace Pagurian.Modules.Hello;
+namespace Pagurian.Modules.Builtin;
 
 static class WorldClockSettings
 {

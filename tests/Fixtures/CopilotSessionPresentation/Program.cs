@@ -464,8 +464,8 @@ sealed class Harness
 
     private Element MetricsProbe()
     {
-        var assembly = Assembly.Load("Pagurian.Modules.Metrics");
-        var type = assembly.GetType("Pagurian.Modules.Metrics.CpuMetricsCell", true)!;
+        var assembly = Assembly.Load("Pagurian.Modules.Builtin");
+        var type = assembly.GetType("Pagurian.Modules.Builtin.CpuMetricsCell", true)!;
         var cell = _shell.Register((ShellFace)Activator.CreateInstance(type, nonPublic: true)!);
         return HStack(0, cell.CreateComponent()
                 .Height(48)

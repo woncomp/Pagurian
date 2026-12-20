@@ -82,7 +82,7 @@ The lifecycle fixture links the production session, reuses the taskbar's
 creation-spec factory, validates that spec, and uses isolated windows.
 It checks content fitting, overflow scrolling, live theme changes, cancellation
 before and during cloaked rendering, missing content timeout, rapid switching,
-hidden teardown, and real Hello/CPU/Memory components with seeded metric data.
+hidden teardown, and real World Clock/CPU/Memory components with seeded metric data.
 Placement arithmetic covers 100%, 150%, and 200% scales, negative coordinates,
 work-area clamping, and top/bottom anchors.
 

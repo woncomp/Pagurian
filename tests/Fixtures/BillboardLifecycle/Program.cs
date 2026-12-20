@@ -179,7 +179,7 @@ sealed class Harness
                     "cancellation during cloaked rendering failed");
                 Require(_current!.Opens == 0 && _current.Closes == 0, "cancelled rendering invoked lifecycle hooks");
                 Require(_preparingFrameChecks > 0, "cloaked preparation was never observed");
-                _current = OpenProduction(new Pagurian.Modules.Hello.WorldClockShell(), "WorldClockBillboard");
+                _current = OpenProduction(new Pagurian.Modules.Builtin.WorldClockShell(), "WorldClockBillboard");
             });
             Step(800, () =>
             {
@@ -188,9 +188,9 @@ sealed class Harness
                     "World Clock's flexible layout expanded to the monitor instead of fitting content");
                 Dismiss(_current!);
                 SeedMetrics();
-                _current = OpenProduction(new Pagurian.Modules.Metrics.CpuShell(), "CpuBillboard"); });
+                _current = OpenProduction(new Pagurian.Modules.Builtin.CpuShell(), "CpuBillboard"); });
             Step(800, () => { CheckVisible(_current!, null); Dismiss(_current!);
-                _current = OpenProduction(new Pagurian.Modules.Metrics.MemShell(), "MemBillboard"); });
+                _current = OpenProduction(new Pagurian.Modules.Builtin.MemShell(), "MemBillboard"); });
             Step(800, () => { CheckVisible(_current!, null); Dismiss(_current!); });
             Step(1, Finish);
             _timer = ReactorApp.UIDispatcher!.CreateTimer();
@@ -293,8 +293,8 @@ sealed class Harness
     {
         // Seed immutable data in the isolated process. No samplers, module
         // startup, user settings, or user log are involved.
-        var assembly = typeof(Pagurian.Modules.Metrics.CpuShell).Assembly;
-        Type Type(string name) => assembly.GetType("Pagurian.Modules.Metrics." + name)!;
+        var assembly = typeof(Pagurian.Modules.Builtin.CpuShell).Assembly;
+        Type Type(string name) => assembly.GetType("Pagurian.Modules.Builtin." + name)!;
         var cpuProcesses = Array.CreateInstance(Type("CpuProcessUsage"), 3);
         var memProcesses = Array.CreateInstance(Type("MemoryProcessUsage"), 3);
         for (int i = 0; i < 3; i++)

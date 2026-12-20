@@ -14,7 +14,6 @@
     <PackageReference Include="Microsoft.UI.Reactor" Version="0.1.0-preview.12" />
     <Compile Include="..\..\..\Pagurian\BillboardSession.cs" Link="BillboardSession.cs" />
     <ProjectReference Include="..\..\..\Pagurian.Sdk\Pagurian.Sdk.csproj" />
-    <ProjectReference Include="..\..\..\Pagurian.Modules.Hello\Pagurian.Modules.Hello.csproj" />
-    <ProjectReference Include="..\..\..\Pagurian.Modules.Metrics\Pagurian.Modules.Metrics.csproj" />
+    <ProjectReference Include="..\..\..\Pagurian.Modules.Builtin\Pagurian.Modules.Builtin.csproj" />
   </ItemGroup>
 </Project>

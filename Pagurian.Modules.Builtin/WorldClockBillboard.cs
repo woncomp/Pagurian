@@ -9,7 +9,7 @@ using Pagurian.Sdk;
 using static Microsoft.UI.Reactor.Factories;
 using ReactorTheme = Microsoft.UI.Reactor.Core.Theme;
 
-namespace Pagurian.Modules.Hello;
+namespace Pagurian.Modules.Builtin;
 
 // World Clock details for the configured city: a large live clock with
 // seconds, the full date, the time zone, and a comparison against local time.

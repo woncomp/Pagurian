@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Pagurian.Sdk;
 using static Microsoft.UI.Reactor.Factories;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
 // CPU/memory tray cell: a thin gauge across the top, then two centered lines
 // (percent over label) — about as tall as the clock's two lines. The model is

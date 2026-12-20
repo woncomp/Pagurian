@@ -1,4 +1,4 @@
-namespace Pagurian.Modules.Hello;
+namespace Pagurian.Modules.Builtin;
 
 // Curated world-clock city list: each entry pairs a friendly city label with
 // its Windows time zone id (FindSystemTimeZoneById is native on Windows; no

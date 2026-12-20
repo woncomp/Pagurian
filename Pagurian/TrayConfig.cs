@@ -23,8 +23,9 @@ namespace Pagurian;
 // The host never scans modules to auto-add shells: the file is the only
 // source of tray membership. The file lives in the configured config folder
 // (HostSettings.ConfigDir; default %LOCALAPPDATA%\Pagurian). A missing file
-// is seeded with just the World Clock shell on the primary tray; an existing
-// file is only ever modified through Save (the Shell editor), never on load.
+// is seeded with the Builtin CPU, MEM and World Clock shells on the primary
+// tray; an existing file is only ever modified through Save (the Shell editor),
+// never on load.
 //
 // Backward compatibility: a legacy single "tray" array maps to the primary
 // left tray in memory; the file is rewritten in v2 form on the next Save.
@@ -112,14 +113,6 @@ static class TrayConfig
                             s.ValueKind == JsonValueKind.String
                 ? s.GetString() ?? ""
                 : "";
-            // The Hello clock kind became the World Clock kind; remap
-            // legacy entries in memory so existing trays keep their clock
-            // (the file itself is only rewritten on the next Save).
-            if (shellType == "Pagurian.Modules.Hello.HelloShell")
-            {
-                shellType = "Pagurian.Modules.Hello.WorldClockShell";
-                PagurianLog.Host("config: remapped legacy Hello clock entry to World Clock");
-            }
             var id = item.TryGetProperty("id", out var i) &&
                      i.ValueKind == JsonValueKind.String
                 ? i.GetString() ?? ""
@@ -204,12 +197,20 @@ static class TrayConfig
         return id;
     }
 
-    // Seed config: just the World Clock shell (tracking local time) on the
-    // primary tray with a fresh random id. Only written when no config exists.
+    // Seed config with CPU, MEM, and World Clock shells on the primary tray.
+    // Only written when no config exists.
     private static void Seed()
     {
         try
         {
+            var ids = new HashSet<string>();
+            string NewId()
+            {
+                var id = NextId(ids);
+                ids.Add(id);
+                return id;
+            }
+
             var seed = new
             {
                 trays = new object[]
@@ -219,7 +220,9 @@ static class TrayConfig
                         monitor = TrayId.PrimaryMonitorKey,
                         shells = new object[]
                         {
-                            new { shell = "Pagurian.Modules.Hello.WorldClockShell", id = NextId(Array.Empty<string>()) },
+                            new { shell = "Pagurian.Modules.Builtin.CpuShell", id = NewId() },
+                            new { shell = "Pagurian.Modules.Builtin.MemShell", id = NewId() },
+                            new { shell = "Pagurian.Modules.Builtin.WorldClockShell", id = NewId() },
                         },
                     },
                 },

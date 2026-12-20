@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Reactor;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
 internal enum SystemMetricKind
 {
@@ -36,8 +36,6 @@ internal record MemorySnapshot(
 
 // Collects CPU and memory snapshots on a background thread and publishes
 // immutable, UI-thread-only snapshots to the taskbar cells and detail popups.
-// See docs/roadmap/System-Metrics-Widgets-Design.md for the cadence and
-// calculation rules.
 static class SystemMetricsTracker
 {
     public static CpuSnapshot? Cpu { get; private set; }

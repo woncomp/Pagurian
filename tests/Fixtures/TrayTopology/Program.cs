@@ -37,15 +37,33 @@ ReactorApp.Run(_ =>
         // --- config v1 migration ---
         var configPath = Path.Combine(HostSettings.TestDir, "config.json");
         Directory.CreateDirectory(HostSettings.TestDir);
+        var seeded = TrayConfig.Load();
+        Require(seeded.Count == 1 && seeded[0].Id == TrayId.PrimaryLeft,
+            "seed config did not create the primary tray");
+        Require(seeded[0].Entries.Select(entry => entry.ShellType).SequenceEqual([
+                "Pagurian.Modules.Builtin.CpuShell",
+                "Pagurian.Modules.Builtin.MemShell",
+                "Pagurian.Modules.Builtin.WorldClockShell",
+            ]),
+            "seed config did not add CPU, MEM, and World Clock in order");
+        Require(seeded[0].Entries.Select(entry => entry.Id).Distinct().Count() == 3,
+            "seed config did not assign unique shell ids");
+
         File.WriteAllText(configPath,
             "{ \"tray\": [ { \"shell\": \"" + kind + "\", \"id\": \"1001\" }," +
-            " { \"shell\": \"Pagurian.Modules.Hello.HelloShell\", \"id\": \"2002\" } ] }");
+            " { \"shell\": \"Pagurian.Modules.Builtin.WorldClockShell\", \"id\": \"2002\" }," +
+            " { \"shell\": \"Pagurian.Modules.WorldClock.WorldClockShell\", \"id\": \"3003\" }," +
+            " { \"shell\": \"Pagurian.Modules.Metrics.CpuShell\", \"id\": \"4004\" } ] }");
         var migrated = TrayConfig.Load();
         Require(migrated.Count == 1 && migrated[0].Id == TrayId.PrimaryLeft,
             "v1 config did not map to a single primary tray");
-        Require(migrated[0].Entries.Count == 2, "v1 config lost entries");
-        Require(migrated[0].Entries[1].ShellType == "Pagurian.Modules.Hello.WorldClockShell",
-            "Hello clock was not remapped");
+        Require(migrated[0].Entries.Count == 4, "v1 config lost entries");
+        Require(migrated[0].Entries[1].ShellType == "Pagurian.Modules.Builtin.WorldClockShell",
+            "Builtin World Clock shell type changed during config migration");
+        Require(migrated[0].Entries[2].ShellType == "Pagurian.Modules.WorldClock.WorldClockShell",
+            "old World Clock shell type was unexpectedly remapped");
+        Require(migrated[0].Entries[3].ShellType == "Pagurian.Modules.Metrics.CpuShell",
+            "old Metrics shell type was unexpectedly remapped");
 
         // --- config v2 roundtrip: edge persisted, left omitted, empty dropped ---
         TrayConfig.Save([

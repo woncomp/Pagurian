@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml;
 using Pagurian.Sdk;
 using static Microsoft.UI.Reactor.Factories;
 
-namespace Pagurian.Modules.Hello;
+namespace Pagurian.Modules.Builtin;
 
 // World Clock tray cell, same small footprint as the old clock: two centered
 // 12-DIP lines (city time over city label) updated every second. The date the

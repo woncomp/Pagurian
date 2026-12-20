@@ -4,15 +4,16 @@ using Pagurian.Sdk;
 using ReactorTheme = Microsoft.UI.Reactor.Core.Theme;
 using static Microsoft.UI.Reactor.Factories;
 
-namespace Pagurian.Modules.Metrics;
+namespace Pagurian.Modules.Builtin;
 
 abstract class MetricsConfiguration : ShellConfiguration
 {
     protected abstract string MetricName { get; }
+    protected abstract int DefaultTopProcesses { get; }
 
     public override Element Render()
     {
-        var count = MetricsSettings.TopProcesses(Settings);
+        var count = MetricsSettings.TopProcesses(Settings, DefaultTopProcesses);
         return FlexColumn(
             Body($"Choose how many processes the {MetricName} billboard displays.")
                 .TextWrapping(Microsoft.UI.Xaml.TextWrapping.WrapWholeWords)
@@ -41,9 +42,11 @@ abstract class MetricsConfiguration : ShellConfiguration
 class CpuConfiguration : MetricsConfiguration
 {
     protected override string MetricName => "CPU";
+    protected override int DefaultTopProcesses => MetricsSettings.DefaultCpuTopProcesses;
 }
 
 class MemConfiguration : MetricsConfiguration
 {
     protected override string MetricName => "memory";
+    protected override int DefaultTopProcesses => MetricsSettings.DefaultMemoryTopProcesses;
 }
