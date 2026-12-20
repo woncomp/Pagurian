@@ -292,7 +292,9 @@ fail conservatively to Unknown. A valid current-runtime lock is the positive
 per-session attachment signal; this integration does not introspect SDK memory.
 If that internal protocol changes, update the adapter and fixtures rather than
 guess from transcript shutdown, cwd, UI closure, or process names alone.
-See [the dated incident and validation record](IssueHistory/2026-09-11-Copilot-App-Session-Lifecycle.md).
+Hooks carry no authenticated App generation ID. For delayed events without
+source timestamps, the bridge's `ReceivedAt` records arrival order, not
+necessarily the order in which events occurred.
 
 ## Local details and accounting
 
@@ -461,7 +463,7 @@ dotnet build Pagurian.Modules.Copilot\Pagurian.Modules.Copilot.csproj -p:Platfor
 Requires .NET SDK 10.0.302+ for the application build. The dependency-free
 `net10.0` console fixture links the production identity index/resolver,
 reducer and tracker, with a deterministic clock and a fake dispatcher/timer
-boundary. Sanitized metadata/transcripts under repository `artifacts` cover App gating,
+boundary. Sanitized metadata/transcripts under repository `.vs/artifacts` cover App gating,
 standalone sessions, unknown waiting, early child hooks, nested agents,
 member blockers, stable root lifecycle, resume, duplicate/out-of-order events,
 debounce, partial/rotated transcripts, and stop/start callbacks. It does not
@@ -470,7 +472,7 @@ publish, or replace any active Pagurian bundle.
 
 The separate SQLite fixture links production archive/process/lifecycle adapters,
 injects fake process handles and creates local disposable databases under
-`artifacts`. It covers direct/alias/standalone archive, WAL visibility and
+`.vs/artifacts`. It covers direct/alias/standalone archive, WAL visibility and
 concurrent writer transactions, bounded exclusive-lock waits, missing/schema-
 changed databases, stale locks, PID reuse, ancestry and permission failures,
 bounded old-metadata discovery, and no-hook archive/exit. Both CLI and native
@@ -491,7 +493,7 @@ delayed/blank names, unnamed children, exact 10-second scheduling, zero
 pre-deadline I/O, a 300-icon sweep, missing versus unavailable paths, root
 loss, deletion/recreation, fresh-name recovery, stale results, archive/terminal
 constraints and shared-tracker Stop/Start. Its real-file cases use only
-disposable repository artifacts, not user session directories.
+disposable files under repository `.vs/artifacts`, not user session directories.
 
 The presentation fixture mounts production cells/billboard through the host
 BillboardSession in isolated nonactivating windows, without starting the

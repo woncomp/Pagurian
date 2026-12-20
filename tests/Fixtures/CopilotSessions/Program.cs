@@ -116,7 +116,7 @@ static void DismissedCellEvents()
 
 static void HookEventLogRotation()
 {
-    var root = Path.Combine(Environment.CurrentDirectory, "artifacts",
+    var root = Path.Combine(Environment.CurrentDirectory, ".vs", "artifacts",
         $"hook-event-log-{Guid.NewGuid():N}");
     Directory.CreateDirectory(root);
     try
@@ -1255,7 +1255,7 @@ sealed class Rig
 
 sealed class Files : IDisposable
 {
-    public string Root { get; } = Path.Combine(Environment.CurrentDirectory, "artifacts", "Pagurian-Copilot-" + Guid.NewGuid().ToString("N"));
+    public string Root { get; } = Path.Combine(Environment.CurrentDirectory, ".vs", "artifacts", "Pagurian-Copilot-" + Guid.NewGuid().ToString("N"));
     public List<string> Diagnostics { get; } = [];
     public CopilotSessionIdentityResolver Resolver { get; }
     public Files()

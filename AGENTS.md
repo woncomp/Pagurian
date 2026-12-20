@@ -22,67 +22,14 @@ Copilot identity/state/dispatcher fixture using temporary sanitized metadata
 and transcripts; it does not launch Pagurian or change user hook/session files.
 `tests\Verify-CopilotAppLifecycle.ps1 -Platform x64` exercises read-only SQLite,
 WAL/lock/schema behavior and injected App/SDK process handles using repository
-`artifacts` fixtures, never the user's database/processes. Optional `-BundlePath`
-checks deployed SQLite managed/native resolution through `ModuleLoadContext`.
-
-### Quick compile check on macOS (temporary development)
-
-A full build requires Windows (the WinAppSDK self-contained step runs
-`mt.exe`, a Windows-only binary). For fast feedback while coding on macOS:
-
-```bash
-dotnet build Pagurian.sln -p:EnableWindowsTargeting=true
-```
-
-Treat "compiles clean up to the mt.exe/manifest errors" as a passing compile
-check; use a Windows machine/VM/CI for full builds and running the app. (The
-library projects set `EnableMsixTooling=false` + `AppxGeneratePriEnabled=false`
-so they don't run the Windows-only MakePri step; the PRI payloads are expanded
-by the host project instead.)
-
-## What this app is
-
-A WinUI 3 Fluent-style utility that (1) runs a system-tray icon with a
-native Win32 context menu ("Edit Shells…", "Settings…", and Quit;
-double-click opens Edit Shells), (2) injects a borderless **Tray** window
-into every display's Windows taskbar (child of `Shell_TrayWnd` /
-`Shell_SecondaryTrayWnd`) that lays out **Shells**
-horizontally, each shell contributing zero or more **ShellFaces**, (3) shows
-**Billboards** (detail panels) above the tray when cells are clicked,
-(4) receives messages for shells via `Pagurian.exe post {shell_id} <cmd>
-[args...]` (the Copilot CLI hooks are the primary caller), and (5) has a
-single paged **Settings window** for both host configuration and Shell
-editing.
-
-Concepts:
-
-- **Tray (logical)** — a configured, ordered set of shells belonging to one
-  display/edge pair (`TrayId`); a config citizen that exists regardless of
-  whether its display is connected. Ordered by the config file. Host-owned.
-- **Surface (Tray surface)** — the injected window on one live display's
-  taskbar; renders every tray bound to it. One per (display, edge); only the
-  primary surface exists unconditionally.
-- **Shell** — a configured module feature instance (plain object, not a
-  component) with a persistent 4-digit id; the `post` target; a container of
-  cells. A shell with zero cells occupies no tray space.
-- **ShellFace** — a persistent logical instance owning per-cell state and
-  overridable hover/click/tooltip/billboard behavior. `CreateComponent()`
-  returns a fresh Reactor element; `ShellFaceView<TCell>` renders it. Cells
-  receive no `post` messages.
-- **Billboard** — a Reactor `Component` subclass popped up above the owner
-  cell on click; content/size/lifecycle by the module, chrome/placement/
-  dismissal by the host. One at a time.
-- **Module** — an independent folder bundle (own csproj in this sln), loaded
-  from `<exe>\modules\<name>\<name>.dll` or
-  `%LOCALAPPDATA%\Pagurian\modules\<name>\<name>.dll`. The matching
-  `.deps.json`, private dependencies, and assets live in the same folder.
-
-Current modules: **World Clock** (per-city clock cell + World Clock billboard;
-one city per shell instance, chosen in its configuration), **Metrics** (CPU
-and MEM shells, each standalone, sharing one sampler), **Copilot** (CLI hook
-installer + per-session dynamic cells).
+`.vs/artifacts` fixtures, never the user's database/processes. Optional
+`-BundlePath` checks deployed SQLite managed/native resolution through
+`ModuleLoadContext`.
 
 ## Solution layout
+
+See [README: Concepts](README.md#concepts) for terminology and how the
+parts of the app fit together.
 
 - `Pagurian` — the host (WinExe). See "Host architecture" below.
 - `Pagurian.Sdk` — the module contract assembly. Everything a module author
@@ -535,7 +482,7 @@ public sealed class MyShell : Shell
   host-owned assemblies remain excluded. These observed App internals may change;
   fail closed for new restoration, retain existing visibility on Unknown, and
   log bounded reason codes. See
-  `docs/IssueHistory/2026-09-11-Copilot-App-Session-Lifecycle.md`.
+  [App visibility and runtime generations](docs/Copilot-Sessions.md#app-visibility-and-runtime-generations).
 - **Copilot session presentation/details**: two caption rows (client icon +
   aggregate status, then cwd basename) share a WinUI-measured status-based width;
   finite Grid columns ellipsize project names, and the host tooltip exposes cwd.
@@ -595,10 +542,3 @@ CPU baseline, sample again after one second to compute the first delta.
 Windows kernel time includes idle time: subtract idle from kernel plus user
 time to get busy time. Normalize process CPU time by elapsed wall time and
 logical processor count. Rank memory use by working set, not private bytes.
-
-## Docs
-
-- `docs/Plugin-Architecture-Handoff.md` — the architecture handoff, updated for
-  SDK preview.2's persistent cell/view split. Cell behavior is now virtual;
-  Reactor still owns view component instances.
-- `docs/roadmap/System-Metrics-Widgets-Design.md` — metrics cadence rules.

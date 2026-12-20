@@ -55,7 +55,7 @@ History hover probes exercise synchronous outline/tooltip opening, top placement
 unchanged column geometry, first-sample and estimated starting totals, child
 traversal, exit, theme updates and disposal while a hovered page is replaced.
 
-Screenshots are written to `artifacts/copilot-usage-ui`. Normal views use
+Screenshots are written to `.vs/artifacts/copilot-usage-ui`. Normal views use
 `RenderTargetBitmap`; the isolated billboard uses a screen read of only its
 own HWND bounds because acrylic is not captured faithfully by that API.
 Rich balance and disabled-date tooltips are opened in controlled native

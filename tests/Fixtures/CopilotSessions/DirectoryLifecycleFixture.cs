@@ -104,7 +104,7 @@ internal static class DirectoryLifecycleFixture
     private static void SchedulingAndProbeErrors()
     {
         var time = new Clock();
-        string root = Path.GetFullPath(Path.Combine("artifacts", "directory-probe-fixture"));
+        string root = Path.GetFullPath(Path.Combine(".vs", "artifacts", "directory-probe-fixture"));
         var visits = new List<string>();
         var diagnostics = new List<string>();
         Func<string, FileAttributes> probe = _ => FileAttributes.Directory;

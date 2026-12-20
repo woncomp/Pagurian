@@ -109,16 +109,18 @@ visual cell order or overflow order.
 
 ## Local SDK package
 
-A standalone repository can pin Pagurian as a Git submodule and generate a
+In-repository modules reference `Pagurian.Sdk\Pagurian.Sdk.csproj` directly
+and import `Pagurian.Sdk\buildTransitive\Pagurian.Sdk.props`. For a module kept
+in a standalone repository, pin Pagurian as a Git submodule and generate a
 local feed:
 
 ```powershell
 git submodule update --init --recursive
 dotnet pack vendor\Pagurian\Pagurian.Sdk\Pagurian.Sdk.csproj `
-  -c Release -p:Platform=x64 -o artifacts\nuget
+  -c Release -p:Platform=x64 -o .vs\artifacts\nuget
 ```
 
-Reference `artifacts\nuget` from `NuGet.Config`, restore the external module,
+Reference `.vs\artifacts\nuget` from `NuGet.Config`, restore the external module,
 then deploy its folder bundle under one of the supported modules directories.
 A module is trusted in-process code; dependency isolation is not a security or
 crash boundary.

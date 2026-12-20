@@ -228,7 +228,7 @@ internal static class DetailsFixture
 
     private static void WithDirectory(Action<string> run)
     {
-        var path = Path.Combine(Environment.CurrentDirectory, "artifacts", "copilot-details-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(Environment.CurrentDirectory, ".vs", "artifacts", "copilot-details-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         try { run(path); }
         finally { Directory.Delete(path, true); }

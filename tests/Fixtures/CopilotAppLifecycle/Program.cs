@@ -1,7 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Pagurian.Modules.Copilot;
 
-var root = Path.Combine(Environment.CurrentDirectory, "artifacts", $"app-lifecycle-{Guid.NewGuid():N}");
+var root = Path.Combine(Environment.CurrentDirectory, ".vs", "artifacts", $"app-lifecycle-{Guid.NewGuid():N}");
 Directory.CreateDirectory(root);
 int assertions = 0;
 void Check(bool condition, string message)

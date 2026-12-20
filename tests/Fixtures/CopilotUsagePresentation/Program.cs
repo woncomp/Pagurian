@@ -177,7 +177,7 @@ sealed class Harness
     private int _historyOpenEvents;
     private ResourceDictionary? _originalResources;
     private readonly string _output = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
-        "..", "..", "..", "..", "..", "..", "..", "artifacts", "copilot-usage-ui"));
+        "..", "..", "..", "..", "..", "..", "..", ".vs", "artifacts", "copilot-usage-ui"));
     private FrameworkElement Root => (FrameworkElement)_window.NativeWindow.Content;
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById("China Standard Time");
 

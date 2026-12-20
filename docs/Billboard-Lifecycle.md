@@ -38,8 +38,8 @@ material: Windows 11 25H2 renders SystemBackdrop only while the window holds
 focus (upstream: microsoft-ui-xaml#10570). Billboards therefore start
 `NoActivate` (so the cloaked preparation `Show()` cannot steal focus) and drop
 the flag at reveal; the reveal click on our own tray supplies the foreground
-rights. See `docs/roadmap/Billboard-Activation-Design.md` for the full
-rationale.
+rights. This applies only to click-opened billboards. Hover tooltips must
+never take keyboard focus, even if that means losing acrylic.
 
 DWM's [cloak and transition attributes](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)
 allow the window to be composed without being displayed and suppress native

@@ -1,11 +1,66 @@
 # Pagurian
 
-Pagurian is a WinUI taskbar utility with independently loaded shell modules.
+## What this app is
 
-Modules are deployed as self-contained folders and compile against the
-versioned `Pagurian.Sdk` package. See
-[External modules](docs/External-Modules.md) for the SDK, project, bundle,
-dependency-isolation, and installation contract.
+Pagurian puts live information directly on your Windows taskbar. You can
+check the time in another city, watch CPU and memory use, or follow Copilot
+sessions and usage without switching windows. Hover over an item for a
+tooltip or click it to open a detail panel when available.
+
+You choose what appears on each monitor and on which side of the taskbar.
+For example, you can keep clocks on the left of your main display and Copilot
+sessions next to the clock on a second display.
+
+To get started, double-click the Pagurian icon in the Windows system tray.
+This opens **Edit Shells…**, where you can add items, drag them into position,
+and select **Save** to apply your changes. Right-click the icon to reopen
+**Edit Shells…**, open general **Settings…**, or **Quit** Pagurian.
+
+## Concepts
+
+For example, to track two cities, add **World Clock** twice to the same
+**Tray**. The **Builtin** module provides the clock feature. Each configured
+clock is a separate **Shell** with its own city and a **ShellFace** showing
+the time. Click a clock to open its **Billboard** above the taskbar.
+
+### Modules, Shells, and cells
+
+- A **Module** provides one or more kinds of Shell. Builtin provides World
+  Clock, CPU, and MEM. Copilot provides Copilot Sessions, Copilot SDK, and
+  Copilot Usage.
+- A **Shell** is one configured instance of a feature.
+  It owns its settings and zero or more cells. A Shell with no cells takes
+  up no taskbar space but can still receive messages. For example, Copilot
+  Sessions can add and remove cells as sessions come and go.
+- A **ShellFace** is an individual taskbar item, such as one clock or one
+  Copilot session. Each cell can respond differently to hovering and clicking.
+- A **Billboard** is the detail panel that opens above a cell. Only one
+  Billboard can be open at a time, even if you use multiple displays.
+
+### Trays and Surfaces
+
+A **Tray** is a saved, ordered list of Shells for one display and taskbar
+edge (left or right). It is distinct from the Pagurian system tray icon. The
+display can be a specific monitor or `primary`, which follows the current
+primary display.
+
+A **Surface** is the area on a connected display's taskbar where Pagurian
+shows those cells. Each edge has at most one Surface. The distinction is
+that a Tray remembers your layout even when its Surface is unavailable.
+
+If you unplug a monitor, its Tray stays configured and its Shells keep
+running. The host temporarily maps the Tray to another Surface, so one
+Surface can show several Trays in configuration order. Reconnecting the
+monitor restores the original placement without changing Shell IDs.
+See [Tray lifecycle](docs/Tray-Lifecycle.md#multiple-displays) for the
+fallback rules.
+
+### Shell messages
+
+Each Shell has a persistent four-digit ID unique across all Trays.
+`Pagurian.exe post {shell_id} <cmd> [args...]` sends a message to that
+instance, not to a cell or every Shell of the same kind. Copilot CLI hooks
+use this route to report session events.
 
 ## Shell configuration transitions
 
@@ -127,6 +182,18 @@ fake-source, in-memory UI harness
 `tests\Verify-CopilotUsagePresentation.ps1 -Platform x64`. See its
 [fixture notes](tests/Fixtures/CopilotUsagePresentation/README.md) for visual
 coverage and desktop limitations.
+
+## Module bundles for developers
+
+Pagurian is a WinUI 3 app. Each module ships in its own folder with its
+`.deps.json`, private dependencies, and assets alongside the entry assembly.
+The host looks for `<exe>\modules\<name>\<name>.dll` and
+`%LOCALAPPDATA%\Pagurian\modules\<name>\<name>.dll`.
+
+In-repository modules reference the `Pagurian.Sdk` project directly;
+external modules compile against its versioned package. See
+[External modules](docs/External-Modules.md) for the SDK, project, bundle,
+dependency-isolation, and installation contract.
 
 ## Publishing
 
