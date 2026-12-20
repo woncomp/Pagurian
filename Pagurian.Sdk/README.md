@@ -52,11 +52,14 @@ TextBlock(projectName).CellTooltip(projectName)
 ```
 
 For other native controls, use `.Set(control => CellTooltip.SetText(control, text))`.
-Null/empty region text falls back to `ShellFace.GetTooltip()`. Explicitly pass
+Null/empty region text uses the whole-cell fallback. Override
+`ShellFace.GetTooltipContent()` for a bold heading with optional bulleted
+entries and detail lines; returning null uses `ShellFace.GetTooltip()`.
+Reuse the same formatted content instance between updates to avoid rebuilding
+the visible tooltip on every poll. Explicitly pass
 null when a retained element stops being a tooltip region (for example in
 Simple mode); the modifier clears its attached property on unmount as well.
-Nested regions prefer the topmost hit element. Untagged areas always use the
-whole-cell fallback. Do not use `.ToolTip()` inside tray cells: it creates a
+Nested regions prefer the topmost hit element. Do not use `.ToolTip()` inside tray cells: it creates a
 second, independently timed tooltip. Tooltips inside billboards are unaffected.
 
 ## Cell simple mode

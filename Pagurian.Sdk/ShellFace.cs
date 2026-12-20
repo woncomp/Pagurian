@@ -34,6 +34,9 @@ public abstract class ShellFace
     /// <summary>Fallback for untagged cell regions. The host owns tooltip timing and rendering.</summary>
     public virtual string? GetTooltip() => null;
 
+    /// <summary>Formatted fallback for untagged regions. Return null to use <see cref="GetTooltip"/>.</summary>
+    public virtual CellTooltipContent? GetTooltipContent() => null;
+
     protected internal virtual Billboard? CreateBillboard() => null;
 
     public virtual void OnClicked() => ToggleBillboard();

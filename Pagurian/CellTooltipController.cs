@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -24,6 +25,7 @@ internal sealed class CellTooltipController
     };
     private ShellFace? _cell;
     private FrameworkElement? _wrapper, _target;
+    private object? _content;
     private int _ticks;
     private bool _failed;
 
@@ -35,23 +37,27 @@ internal sealed class CellTooltipController
         return new Point(cursor.X / root.RasterizationScale, cursor.Y / root.RasterizationScale);
     }
 
-    internal static (FrameworkElement Target, string Text)? Resolve(
+    internal readonly record struct ResolvedTooltip(FrameworkElement Target, string? Text, CellTooltipContent? Formatted = null);
+
+    internal static ResolvedTooltip? Resolve(
         ShellFace cell, FrameworkElement wrapper, Point cursorInRoot)
     {
-        (FrameworkElement Target, string Text)? region = null;
+        ResolvedTooltip? region = null;
         foreach (var hit in VisualTreeHelper.FindElementsInHostCoordinates(cursorInRoot, wrapper, true))
             if (hit is FrameworkElement element && CellTooltip.GetText(element) is { Length: > 0 } text)
             {
                 // The hit list can include a container before its descendants.
                 // A nested tag overrides it; unrelated hits keep their z-order.
                 if (region == null || IsDescendant(element, region.Value.Target))
-                    region = (element, text);
+                    region = new(element, text);
             }
         if (region != null) return region;
             // A transparent cell wrapper has no native hit in its empty padding.
             if (CellTooltip.GetText(wrapper) is { Length: > 0 } wholeRegion)
-                return (wrapper, wholeRegion);
-        return cell.GetTooltip() is { Length: > 0 } fallback ? (wrapper, fallback) : null;
+            return new(wrapper, wholeRegion);
+        if (cell.GetTooltipContent() is { } formatted)
+            return new(wrapper, null, formatted);
+        return cell.GetTooltip() is { Length: > 0 } fallback ? new(wrapper, fallback) : null;
     }
 
     private static bool IsDescendant(DependencyObject element, DependencyObject ancestor)
@@ -99,7 +105,12 @@ internal sealed class CellTooltipController
             }
             Tip.RequestedTheme = _accessibility.HighContrast ? ElementTheme.Default
                 : dark ? ElementTheme.Dark : ElementTheme.Light;
-            if (!Equals(Tip.Content, region.Text)) Tip.Content = region.Text;
+            var content = (object?)region.Formatted ?? region.Text;
+            if (!Equals(_content, content))
+            {
+                Tip.Content = content is CellTooltipContent formatted ? FormatContent(formatted) : content;
+                _content = content;
+            }
             Tip.IsOpen = true;
         }
         catch (Exception ex)
@@ -109,6 +120,35 @@ internal sealed class CellTooltipController
             onError(ex);
         }
     }
+
+    private static FrameworkElement FormatContent(CellTooltipContent content)
+    {
+        var heading = WrappedText(content.Heading);
+        heading.FontWeight = FontWeights.Bold;
+        var panel = new StackPanel { Spacing = 4, Children = { heading } };
+
+        foreach (var entry in content.Entries)
+        {
+            var text = new StackPanel { Children = { WrappedText(entry.Text), WrappedText(entry.Detail) } };
+            Grid.SetColumn(text, 1);
+            panel.Children.Add(new Grid
+            {
+                ColumnSpacing = 6,
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) },
+                },
+                Children = { new TextBlock { Text = "•" }, text },
+            });
+        }
+
+        if (content.Message is { Length: > 0 } message)
+            panel.Children.Add(WrappedText(message));
+        return panel;
+    }
+
+    private static TextBlock WrappedText(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
 
     internal void Hide()
     {
@@ -129,6 +169,7 @@ internal sealed class CellTooltipController
         // Drop the closed instance so retargeting to overflow/another surface is safe.
         Tip = CreateTip();
         _target = null;
+        _content = null;
     }
 
     [DllImport("user32.dll")]

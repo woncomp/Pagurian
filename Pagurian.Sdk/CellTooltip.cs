@@ -4,6 +4,13 @@ using Microsoft.UI.Xaml;
 
 namespace Pagurian.Sdk;
 
+/// <summary>Optional formatted fallback for a host-managed cell tooltip.</summary>
+public sealed record CellTooltipContent(
+    string Heading, IReadOnlyList<CellTooltipEntry> Entries, string? Message = null);
+
+/// <summary>A bulleted line followed by an indented detail line.</summary>
+public sealed record CellTooltipEntry(string Text, string Detail);
+
 /// <summary>Region text for the host-managed tray tooltip, not ToolTipService.</summary>
 public static class CellTooltip
 {

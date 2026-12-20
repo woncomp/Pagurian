@@ -1,11 +1,15 @@
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Pagurian.Sdk;
 using Pagurian;
 using Windows.Foundation;
 using static Microsoft.UI.Reactor.Factories;
+using XamlGrid = Microsoft.UI.Xaml.Controls.Grid;
+using XamlStack = Microsoft.UI.Xaml.Controls.StackPanel;
+using XamlText = Microsoft.UI.Xaml.Controls.TextBlock;
 
 sealed class CellContractTests
 {
@@ -45,12 +49,14 @@ sealed class CellContractTests
         internal readonly List<FrameworkElement> Labels = [];
         internal readonly List<FrameworkElement> Wrappers = [];
         internal bool ThrowTooltip;
+        internal CellTooltipContent? FormattedTooltip;
         internal int Mounts, Unmounts, Renders;
         internal void Change() { Text = "changed"; RegionText = "changed region"; NotifyChanged(); }
         internal void ClearRegion() { RegionText = null; NotifyChanged(); }
         internal void Show() => ShowBillboard();
         internal void Hide() => HideBillboard();
         public override string? GetTooltip() => ThrowTooltip ? throw new InvalidOperationException("fixture") : Text;
+        public override CellTooltipContent? GetTooltipContent() => FormattedTooltip;
         protected internal override Billboard? CreateBillboard() => new TestBillboard();
         public override Element CreateComponent() => View<TestView>();
     }
@@ -231,6 +237,24 @@ sealed class CellContractTests
         _cell.Text = "live fallback";
         Update(wrapper, fallbackPoint);
         Require(Equals(_tooltip.Tip.Content, "live fallback"), "visible fallback did not refresh");
+        _cell.FormattedTooltip = new("Summary", [new("Milestone · in 2 days", "Friday, 18 December 2026")]);
+        Update(wrapper, fallbackPoint);
+        var formatted = _tooltip.Tip.Content as XamlStack;
+        Require(formatted?.Children[0] is XamlText heading &&
+            heading.Text == "Summary" && heading.FontWeight.Weight == FontWeights.Bold.Weight &&
+            formatted.Children[1] is XamlGrid item &&
+            item.Children[0] is XamlText { Text: "•" } &&
+            item.Children[1] is XamlStack lines && XamlGrid.GetColumn(lines) == 1 &&
+            lines.Children[0] is XamlText { Text: "Milestone · in 2 days" } &&
+            lines.Children[1] is XamlText { Text: "Friday, 18 December 2026" },
+            "formatted fallback lost its bold heading or indented event details");
+        Update(wrapper, fallbackPoint);
+        Require(ReferenceEquals(formatted, _tooltip.Tip.Content), "unchanged formatted content was remounted");
+        Update(wrapper, point);
+        Require(Equals(_tooltip.Tip.Content, "region"), "formatted fallback overrode a tagged region");
+        _cell.FormattedTooltip = null;
+        Update(wrapper, fallbackPoint);
+        Require(Equals(_tooltip.Tip.Content, "live fallback"), "clearing formatted content did not restore plain text");
         _tooltip.Update(null, null, default, false, false, ex => throw ex);
         Require(!_tooltip.Tip.IsOpen, "leaving/removing cell did not hide tooltip");
         _cell.ThrowTooltip = true;
